@@ -1,0 +1,543 @@
+{
+  "commit": "2d2d87b",
+  "documents": [
+    {
+      "depth": 0,
+      "icon": "book",
+      "id": "repo-note",
+      "isRepoNote": true,
+      "path": "repo-note.md",
+      "sources": [
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "README.md"
+        }
+      ],
+      "title": "Repo Note"
+    },
+    {
+      "depth": 0,
+      "id": "overview",
+      "isRepoNote": false,
+      "path": "overview.md",
+      "sources": [
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "README.md"
+        }
+      ],
+      "title": "x-algorithm: Project Overview"
+    },
+    {
+      "depth": 1,
+      "id": "repository-layout",
+      "isRepoNote": false,
+      "path": "repository-layout.md",
+      "sources": [
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "README.md"
+        },
+        {
+          "lineEnd": 9,
+          "lineStart": 1,
+          "path": "candidate-pipeline/lib.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "candidate-pipeline/candidate_pipeline.rs"
+        },
+        {
+          "lineEnd": 70,
+          "lineStart": 1,
+          "path": "candidate-pipeline/filter.rs"
+        },
+        {
+          "lineEnd": 0,
+          "lineStart": 1,
+          "path": "grox/__init__.py"
+        },
+        {
+          "lineEnd": 160,
+          "lineStart": 1,
+          "path": "grox/classifiers/content/banger_initial_screen.py"
+        },
+        {
+          "lineEnd": 98,
+          "lineStart": 1,
+          "path": "grox/classifiers/content/classifier.py"
+        },
+        {
+          "lineEnd": 17,
+          "lineStart": 1,
+          "path": "home-mixer/lib.rs"
+        },
+        {
+          "lineEnd": 20,
+          "lineStart": 1,
+          "path": "home-mixer/ads/mod.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "home-mixer/ads/partition_organic_blender.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/README.md"
+        },
+        {
+          "lineEnd": 38,
+          "lineStart": 1,
+          "path": "phoenix/pyproject.toml"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/run_pipeline.py"
+        },
+        {
+          "lineEnd": 11,
+          "lineStart": 1,
+          "path": "thunder/lib.rs"
+        },
+        {
+          "lineEnd": 26,
+          "lineStart": 1,
+          "path": "thunder/deserializer.rs"
+        },
+        {
+          "lineEnd": 3,
+          "lineStart": 1,
+          "path": "thunder/kafka/mod.rs"
+        }
+      ],
+      "title": "Repository Layout and Subprojects"
+    },
+    {
+      "depth": 0,
+      "id": "folder-candidate-pipeline",
+      "isRepoNote": false,
+      "path": "folders/candidate-pipeline.md",
+      "sources": [
+        {
+          "lineEnd": 9,
+          "lineStart": 1,
+          "path": "candidate-pipeline/lib.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "candidate-pipeline/candidate_pipeline.rs"
+        },
+        {
+          "lineEnd": 70,
+          "lineStart": 1,
+          "path": "candidate-pipeline/filter.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "candidate-pipeline/hydrator.rs"
+        },
+        {
+          "lineEnd": 41,
+          "lineStart": 1,
+          "path": "candidate-pipeline/query_hydrator.rs"
+        },
+        {
+          "lineEnd": 65,
+          "lineStart": 1,
+          "path": "candidate-pipeline/scorer.rs"
+        },
+        {
+          "lineEnd": 85,
+          "lineStart": 1,
+          "path": "candidate-pipeline/selector.rs"
+        },
+        {
+          "lineEnd": 37,
+          "lineStart": 1,
+          "path": "candidate-pipeline/side_effect.rs"
+        },
+        {
+          "lineEnd": 39,
+          "lineStart": 1,
+          "path": "candidate-pipeline/source.rs"
+        },
+        {
+          "lineEnd": 3,
+          "lineStart": 1,
+          "path": "candidate-pipeline/util.rs"
+        }
+      ],
+      "title": "candidate-pipeline: Folder Guide"
+    },
+    {
+      "depth": 0,
+      "id": "folder-grox",
+      "isRepoNote": false,
+      "path": "folders/grox.md",
+      "sources": [
+        {
+          "lineEnd": 0,
+          "lineStart": 1,
+          "path": "grox/__init__.py"
+        },
+        {
+          "lineEnd": 160,
+          "lineStart": 1,
+          "path": "grox/classifiers/content/banger_initial_screen.py"
+        },
+        {
+          "lineEnd": 98,
+          "lineStart": 1,
+          "path": "grox/classifiers/content/classifier.py"
+        },
+        {
+          "lineEnd": 92,
+          "lineStart": 1,
+          "path": "grox/classifiers/content/post_safety_screen_deluxe.py"
+        },
+        {
+          "lineEnd": 158,
+          "lineStart": 1,
+          "path": "grox/classifiers/content/reply_ranking.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "grox/classifiers/content/safety_ptos.py"
+        },
+        {
+          "lineEnd": 104,
+          "lineStart": 1,
+          "path": "grox/classifiers/content/spam.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "grox/data_loaders/asr_processor.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "grox/data_loaders/kafka_loader.py"
+        },
+        {
+          "lineEnd": 39,
+          "lineStart": 1,
+          "path": "grox/data_loaders/message_queue_loader.py"
+        },
+        {
+          "lineEnd": 154,
+          "lineStart": 1,
+          "path": "grox/data_loaders/strato_loader.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "grox/dispatcher.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "grox/embedder/multimodal_post_embedder_v2.py"
+        },
+        {
+          "lineEnd": 120,
+          "lineStart": 1,
+          "path": "grox/embedder/multimodal_post_embedder_v5.py"
+        },
+        {
+          "lineEnd": 137,
+          "lineStart": 1,
+          "path": "grox/engine.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "grox/generators/stream_generator.py"
+        },
+        {
+          "lineEnd": 153,
+          "lineStart": 1,
+          "path": "grox/generators/task_generator.py"
+        },
+        {
+          "lineEnd": 46,
+          "lineStart": 1,
+          "path": "grox/lib/stream.py"
+        },
+        {
+          "lineEnd": 6,
+          "lineStart": 1,
+          "path": "grox/lib/utils.py"
+        },
+        {
+          "lineEnd": 54,
+          "lineStart": 1,
+          "path": "grox/main.py"
+        },
+        {
+          "lineEnd": 106,
+          "lineStart": 1,
+          "path": "grox/plans/plan.py"
+        }
+      ],
+      "title": "grox: Folder Guide"
+    },
+    {
+      "depth": 0,
+      "id": "folder-home-mixer",
+      "isRepoNote": false,
+      "path": "folders/home-mixer.md",
+      "sources": [
+        {
+          "lineEnd": 17,
+          "lineStart": 1,
+          "path": "home-mixer/lib.rs"
+        },
+        {
+          "lineEnd": 20,
+          "lineStart": 1,
+          "path": "home-mixer/ads/mod.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "home-mixer/ads/partition_organic_blender.rs"
+        },
+        {
+          "lineEnd": 95,
+          "lineStart": 1,
+          "path": "home-mixer/ads/safe_gap_blender.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "home-mixer/ads/util.rs"
+        },
+        {
+          "lineEnd": 176,
+          "lineStart": 1,
+          "path": "home-mixer/candidate_hydrators/ads_brand_safety_hydrator.rs"
+        },
+        {
+          "lineEnd": 108,
+          "lineStart": 1,
+          "path": "home-mixer/candidate_hydrators/ads_brand_safety_vf_hydrator.rs"
+        },
+        {
+          "lineEnd": 57,
+          "lineStart": 1,
+          "path": "home-mixer/candidate_hydrators/blocked_by_hydrator.rs"
+        },
+        {
+          "lineEnd": 133,
+          "lineStart": 1,
+          "path": "home-mixer/candidate_hydrators/core_data_candidate_hydrator.rs"
+        },
+        {
+          "lineEnd": 113,
+          "lineStart": 1,
+          "path": "home-mixer/candidate_hydrators/engagement_counts_hydrator.rs"
+        },
+        {
+          "lineEnd": 134,
+          "lineStart": 1,
+          "path": "home-mixer/candidate_hydrators/filtered_topics_hydrator.rs"
+        },
+        {
+          "lineEnd": 98,
+          "lineStart": 1,
+          "path": "home-mixer/candidate_hydrators/following_replied_users_hydrator.rs"
+        },
+        {
+          "lineEnd": 147,
+          "lineStart": 1,
+          "path": "home-mixer/candidate_hydrators/gizmoduck_hydrator.rs"
+        },
+        {
+          "lineEnd": 85,
+          "lineStart": 1,
+          "path": "home-mixer/candidate_hydrators/has_media_hydrator.rs"
+        },
+        {
+          "lineEnd": 45,
+          "lineStart": 1,
+          "path": "home-mixer/candidate_hydrators/in_network_candidate_hydrator.rs"
+        },
+        {
+          "lineEnd": 84,
+          "lineStart": 1,
+          "path": "home-mixer/candidate_hydrators/language_code_hydrator.rs"
+        },
+        {
+          "lineEnd": 16,
+          "lineStart": 1,
+          "path": "home-mixer/candidate_hydrators/mod.rs"
+        },
+        {
+          "lineEnd": 118,
+          "lineStart": 1,
+          "path": "home-mixer/candidate_hydrators/mutual_follow_jaccard_hydrator.rs"
+        },
+        {
+          "lineEnd": 176,
+          "lineStart": 1,
+          "path": "home-mixer/candidate_hydrators/quote_hydrator.rs"
+        },
+        {
+          "lineEnd": 82,
+          "lineStart": 1,
+          "path": "home-mixer/candidate_hydrators/subscription_hydrator.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "home-mixer/candidate_hydrators/tweet_type_metrics_hydrator.rs"
+        }
+      ],
+      "title": "home-mixer: Folder Guide"
+    },
+    {
+      "depth": 0,
+      "id": "folder-phoenix",
+      "isRepoNote": false,
+      "path": "folders/phoenix.md",
+      "sources": [
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/README.md"
+        },
+        {
+          "lineEnd": 38,
+          "lineStart": 1,
+          "path": "phoenix/pyproject.toml"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/run_pipeline.py"
+        },
+        {
+          "lineEnd": 121,
+          "lineStart": 1,
+          "path": "phoenix/run_ranker.py"
+        },
+        {
+          "lineEnd": 149,
+          "lineStart": 1,
+          "path": "phoenix/run_retrieval.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/grok.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/recsys_model.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/recsys_retrieval_model.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/runners.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/test_recsys_model.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/test_recsys_retrieval_model.py"
+        }
+      ],
+      "title": "phoenix: Folder Guide"
+    },
+    {
+      "depth": 0,
+      "id": "folder-thunder",
+      "isRepoNote": false,
+      "path": "folders/thunder.md",
+      "sources": [
+        {
+          "lineEnd": 11,
+          "lineStart": 1,
+          "path": "thunder/lib.rs"
+        },
+        {
+          "lineEnd": 26,
+          "lineStart": 1,
+          "path": "thunder/deserializer.rs"
+        },
+        {
+          "lineEnd": 3,
+          "lineStart": 1,
+          "path": "thunder/kafka/mod.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "thunder/kafka/tweet_events_listener.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "thunder/kafka/tweet_events_listener_v2.rs"
+        },
+        {
+          "lineEnd": 48,
+          "lineStart": 1,
+          "path": "thunder/kafka/utils.rs"
+        },
+        {
+          "lineEnd": 115,
+          "lineStart": 1,
+          "path": "thunder/kafka_utils.rs"
+        },
+        {
+          "lineEnd": 100,
+          "lineStart": 1,
+          "path": "thunder/main.rs"
+        },
+        {
+          "lineEnd": 1,
+          "lineStart": 1,
+          "path": "thunder/posts/mod.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "thunder/posts/post_store.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "thunder/thunder_service.rs"
+        }
+      ],
+      "title": "thunder: Folder Guide"
+    }
+  ],
+  "generatedAt": "2026-06-08T17:13:46Z",
+  "model": "auto",
+  "projectId": "FF2E3C0D-0071-40D9-865A-70EEC95A809B",
+  "projectName": "x-algorithm",
+  "version": 1
+}
