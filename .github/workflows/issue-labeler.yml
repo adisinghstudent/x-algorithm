@@ -1,0 +1,235 @@
+name: Issue Labeler and Component Guide
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+jobs:
+  label-and-comment:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Label issue by component
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const title = context.payload.issue.title.toLowerCase();
+            const body  = (context.payload.issue.body || '').toLowerCase();
+            const text  = `${title} ${body}`;
+            const issue = context.payload.issue.number;
+
+            // ---------------------------------------------------------
+            // Component keyword map
+            // ---------------------------------------------------------
+            const components = [
+              {
+                label:    'component: phoenix',
+                color:    'e11d48',
+                description: 'Ranking / retrieval ML model (Phoenix)',
+                keywords: [
+                  'phoenix', 'ranking', 'ranker', 'retrieval', 'recsys',
+                  'transformer', 'embedding', 'grok', 'two-tower', 'ann',
+                  'checkpoint', 'run_pipeline', 'run_ranker', 'run_retrieval',
+                  'jax', 'recsys_model', 'moe', 'mixture of experts',
+                ],
+                guide: [
+                  '### 🔶 Phoenix (Ranking & Retrieval)',
+                  '',
+                  'Your issue touches the **Phoenix** ML pipeline.',
+                  '',
+                  '**Helpful resources:**',
+                  '- [`phoenix/README.md`](phoenix/README.md) — architecture overview and running instructions',
+                  '- [`phoenix/run_pipeline.py`](phoenix/run_pipeline.py) — end-to-end retrieval → ranking entry point',
+                  '- [`phoenix/runners.py`](phoenix/runners.py) — `RecsysInferenceRunner` and `RecsysRetrievalInferenceRunner`',
+                  '',
+                  '**Quick start:**',
+                  '```bash',
+                  'cd phoenix',
+                  'uv sync',
+                  'python run_pipeline.py --help',
+                  '```',
+                  '',
+                  'Pre-trained artifacts are distributed via Git LFS — run `git lfs pull` if the `artifacts/` directory is empty.',
+                ].join('\n'),
+              },
+              {
+                label:    'component: home-mixer',
+                color:    '7c3aed',
+                description: 'Feed orchestration layer (Home Mixer)',
+                keywords: [
+                  'home-mixer', 'home mixer', 'homemixer', 'orchestration',
+                  'for_you_server', 'scored_posts_server', 'feed assembly',
+                  'candidate pipeline', 'hydrator', 'filter', 'scorer', 'selector',
+                  'ads', 'ad injection', 'brand safety', 'brand-safety',
+                  'blending', 'query hydrator',
+                ],
+                guide: [
+                  '### 🟣 Home Mixer (Feed Orchestration)',
+                  '',
+                  'Your issue touches the **Home Mixer** service, which assembles the final For You feed.',
+                  '',
+                  '**Helpful resources:**',
+                  '- [`home-mixer/`](home-mixer/) — orchestration layer sources',
+                  '- [`home-mixer/main.rs`](home-mixer/main.rs) — service entry point',
+                  '- [`home-mixer/ads/`](home-mixer/ads/) — ad injection and brand-safety module',
+                  '- [`home-mixer/candidate_hydrators/`](home-mixer/candidate_hydrators/) — candidate enrichment',
+                  '',
+                  '**Pipeline stages** (in order): Sources → Hydrators → Filters → Scorers → Selectors.',
+                ].join('\n'),
+              },
+              {
+                label:    'component: grox',
+                color:    '0284c7',
+                description: 'Content understanding pipeline (Grox)',
+                keywords: [
+                  'grox', 'content understanding', 'classifier', 'spam',
+                  'ptos', 'policy enforcement', 'categorization', 'post category',
+                  'embedder', 'task engine', 'dispatcher', 'summarizer',
+                  'content moderation', 'toxicity',
+                ],
+                guide: [
+                  '### 🔵 Grox (Content Understanding)',
+                  '',
+                  'Your issue touches the **Grox** content-understanding pipeline.',
+                  '',
+                  '**Helpful resources:**',
+                  '- [`grox/`](grox/) — classifiers, embedders, task engine',
+                  '- [`grox/main.py`](grox/main.py) — service entry point',
+                  '- [`grox/engine.py`](grox/engine.py) — task execution engine',
+                  '- [`grox/dispatcher.py`](grox/dispatcher.py) — task dispatcher',
+                  '- [`grox/classifiers/`](grox/classifiers/) — spam, category, PTOS classifiers',
+                  '',
+                  'Grox runs as a standalone service. Start it with `python grox/main.py` and submit tasks via the dispatcher.',
+                ].join('\n'),
+              },
+              {
+                label:    'component: candidate-pipeline',
+                color:    '059669',
+                description: 'Candidate sourcing and filtering (Candidate Pipeline)',
+                keywords: [
+                  'candidate-pipeline', 'candidate pipeline', 'candidatepipeline',
+                  'candidate source', 'candidate filter', 'candidate hydrator',
+                  'side effect', 'query hydrator', 'scorer', 'selector',
+                  'source.rs', 'filter.rs', 'hydrator.rs', 'scorer.rs',
+                  'who to follow', 'topic candidates',
+                ],
+                guide: [
+                  '### 🟢 Candidate Pipeline',
+                  '',
+                  'Your issue touches the **Candidate Pipeline** framework — the shared infrastructure for sourcing and filtering post candidates.',
+                  '',
+                  '**Helpful resources:**',
+                  '- [`candidate-pipeline/`](candidate-pipeline/) — Rust crate sources',
+                  '- [`candidate-pipeline/source.rs`](candidate-pipeline/source.rs) — candidate source trait and implementations',
+                  '- [`candidate-pipeline/filter.rs`](candidate-pipeline/filter.rs) — eligibility filters',
+                  '- [`candidate-pipeline/hydrator.rs`](candidate-pipeline/hydrator.rs) — candidate enrichment hydrators',
+                  '',
+                  'The pipeline is a Rust crate consumed by Home Mixer. Build with `cargo build` from the repo root or the `candidate-pipeline/` directory.',
+                ].join('\n'),
+              },
+              {
+                label:    'component: thunder',
+                color:    'b45309',
+                description: 'In-network candidate retrieval (Thunder)',
+                keywords: [
+                  'thunder', 'in-network', 'in network', 'follow graph',
+                  'kafka', 'real-time index', 'realtime index', 'flock',
+                  'thunder_service', 'deserializer', 'kafka_utils',
+                  'followed accounts', 'timeline', 'sub-millisecond',
+                ],
+                guide: [
+                  '### 🟠 Thunder (In-Network Retrieval)',
+                  '',
+                  'Your issue touches **Thunder**, the real-time in-network candidate retrieval service.',
+                  '',
+                  '**Helpful resources:**',
+                  '- [`thunder/`](thunder/) — Rust service sources',
+                  '- [`thunder/main.rs`](thunder/main.rs) — service entry point',
+                  '- [`thunder/thunder_service.rs`](thunder/thunder_service.rs) — core service logic',
+                  '- [`thunder/kafka/`](thunder/kafka/) — Kafka consumer for real-time post ingestion',
+                  '',
+                  'Thunder maintains an in-memory index of posts from followed accounts and serves sub-millisecond lookups. Build with `cargo build`.',
+                ].join('\n'),
+              },
+            ];
+
+            // ---------------------------------------------------------
+            // Determine which components match
+            // ---------------------------------------------------------
+            const matched = components.filter(c =>
+              c.keywords.some(kw => text.includes(kw))
+            );
+
+            if (matched.length === 0) return;
+
+            // ---------------------------------------------------------
+            // Ensure labels exist in the repo, then apply them
+            // ---------------------------------------------------------
+            const existingLabels = await github.rest.issues.listLabelsForRepo({
+              owner: context.repo.owner,
+              repo:  context.repo.repo,
+            });
+            const existingNames = existingLabels.data.map(l => l.name);
+
+            for (const c of matched) {
+              if (!existingNames.includes(c.label)) {
+                await github.rest.issues.createLabel({
+                  owner:       context.repo.owner,
+                  repo:        context.repo.repo,
+                  name:        c.label,
+                  color:       c.color,
+                  description: c.description,
+                });
+              }
+            }
+
+            await github.rest.issues.addLabels({
+              owner:  context.repo.owner,
+              repo:   context.repo.repo,
+              issue_number: issue,
+              labels: matched.map(c => c.label),
+            });
+
+            // ---------------------------------------------------------
+            // Check whether a bot guidance comment already exists
+            // (avoid duplicate comments on edits)
+            // ---------------------------------------------------------
+            const comments = await github.rest.issues.listComments({
+              owner:        context.repo.owner,
+              repo:         context.repo.repo,
+              issue_number: issue,
+            });
+
+            const BOT_MARKER = '<!-- ara-issue-labeler -->';
+            const existing = comments.data.find(c => c.body.includes(BOT_MARKER));
+
+            const commentBody = [
+              BOT_MARKER,
+              '## Component guidance',
+              '',
+              'This issue was automatically labelled based on its content.',
+              'Here is some orientation for each matched component:',
+              '',
+              ...matched.map(c => c.guide),
+              '',
+              '---',
+              '_Labels and guidance are applied automatically. If a label is wrong, remove it manually._',
+            ].join('\n');
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner:      context.repo.owner,
+                repo:       context.repo.repo,
+                comment_id: existing.id,
+                body:       commentBody,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner:        context.repo.owner,
+                repo:         context.repo.repo,
+                issue_number: issue,
+                body:         commentBody,
+              });
+            }
