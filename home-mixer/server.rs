@@ -1,3 +1,18 @@
+//! Top-level server wiring for the home-mixer service.
+//!
+//! This module defines:
+//!
+//! - [`RequestContext`] — the validated, hydrated per-request state shared across handlers.
+//! - [`QueryBuilder`] — async builder that converts a raw proto query into a fully-resolved
+//!   [`ScoredPostsQuery`] with feature-switch params, viewer data, and B3 tracing context.
+//! - [`HomeMixerConfig`] — static startup configuration (shard coordinate).
+//! - [`HomeMixerServer`] — the top-level [`xai_x_service_builder::XService`] implementation that
+//!   wires together the scored-posts and For You gRPC services and registers them with the Tonic
+//!   router.
+//!
+//! The gRPC service trait implementations for [`ScoredPostsServer`] and [`ForYouFeedServer`] also
+//! live here because they depend on shared wiring helpers defined in this module.
+
 use crate::candidate_pipeline::for_you_candidate_pipeline::ForYouCandidatePipeline;
 use crate::candidate_pipeline::phoenix_candidate_pipeline::PhoenixCandidatePipeline;
 use crate::clients::gizmoduck_client::{
@@ -30,23 +45,47 @@ use xai_urt_thrift::cursor_utils;
 use xai_urt_thrift::operation::CursorType;
 use xai_x_rpc::wily_lookup_service::ShardCoordinate;
 
+/// Maximum time (in milliseconds) to wait for a Gizmoduck viewer-data response before
+/// falling back to the default [`ViewerData`]. This keeps end-to-end latency bounded even
+/// if the user-metadata service is slow.
 const VIEWER_ROLES_TIMEOUT_MS: u64 = 200;
 
+/// Validated, fully-hydrated request context produced by [`QueryBuilder::build`].
+///
+/// All three fields are derived from a single raw proto query and are ready to hand
+/// directly to a pipeline handler without further validation.
 pub struct RequestContext {
+    /// B3 distributed-tracing metadata extracted from the incoming gRPC request headers.
+    /// Carry this through the call stack and inject it into the response with
+    /// [`B3RequestInfo::inject_trace_response_header`].
     pub b3_info: B3RequestInfo,
+    /// The resolved, feature-switch-evaluated query describing what the viewer wants.
     pub query: ScoredPostsQuery,
+    /// The root tracing span for this request. All child spans should be created inside it.
     pub root_span: tracing::Span,
 }
 
+/// Intermediate output produced by running the scored-posts candidate pipeline.
 pub(crate) struct PipelineOutput {
+    /// The final list of scored posts to return to the caller.
     pub scored_posts: Vec<ScoredPost>,
+    /// The full pipeline result, used only for debug endpoints to produce diagnostic JSON.
     pub pipeline_result: PipelineResult<ScoredPostsQuery, PostCandidate>,
 }
 
+/// Static startup configuration for the home-mixer server.
 pub struct HomeMixerConfig {
+    /// Optional shard coordinate used to route Wily RPC calls to the correct backend shard.
+    /// When `None`, the default (unsharded) routing is used.
     pub shard_coordinate: Option<ShardCoordinate>,
 }
 
+/// Shared, cheaply cloneable builder that converts a raw proto [`pb::ScoredPostsQuery`] into a
+/// fully-resolved [`RequestContext`].
+///
+/// `QueryBuilder` is constructed once at startup and shared across all request handlers. It
+/// holds the long-lived feature-switch and decider state, the datacenter label, and the
+/// Gizmoduck client used to fetch per-viewer metadata.
 #[derive(Clone)]
 pub struct QueryBuilder {
     feature_switches: Arc<FeatureSwitches>,
@@ -56,6 +95,30 @@ pub struct QueryBuilder {
 }
 
 impl QueryBuilder {
+    /// Validate and hydrate a raw proto query into a [`RequestContext`].
+    ///
+    /// # Steps
+    ///
+    /// 1. Validates that `proto_query.viewer_id` is non-zero; returns
+    ///    `Status::invalid_argument` otherwise.
+    /// 2. Forces B3 sampling for any user ID in `params::TRACE_USER_IDS`.
+    /// 3. Fetches viewer metadata from Gizmoduck (roles, muted keywords, subscription level,
+    ///    etc.) with a [`VIEWER_ROLES_TIMEOUT_MS`]-millisecond deadline. Falls back to
+    ///    [`ViewerData::default`] on timeout or error.
+    /// 4. Evaluates feature switches for the viewer, applying any `fs_overrides` on top.
+    /// 5. Constructs the resolved [`ScoredPostsQuery`] and creates the root tracing span.
+    ///
+    /// # Arguments
+    ///
+    /// * `b3_info` — Distributed-tracing context from the incoming gRPC metadata.
+    /// * `proto_query` — The raw protobuf query from the client.
+    /// * `fs_overrides` — Key-value feature-switch overrides applied after normal evaluation
+    ///   (used by debug endpoints).
+    /// * `span_name` — Static label for the root tracing span (e.g. `"scored_posts"`).
+    ///
+    /// # Errors
+    ///
+    /// Returns `Status::invalid_argument` if `viewer_id == 0`.
     pub async fn build(
         &self,
         mut b3_info: B3RequestInfo,
@@ -135,6 +198,16 @@ impl QueryBuilder {
         })
     }
 
+    /// Evaluate feature switches for the viewer described by `proto_query`.
+    ///
+    /// Builds a [`RecipientBuilder`] from the viewer's ID, country, language, client app,
+    /// datacenter, account age (derived from the Snowflake user ID), and phone-number flag.
+    /// User roles are appended when non-empty. Any entries in `fs_overrides` are applied on
+    /// top of the matched feature-switch values and logged at info level.
+    ///
+    /// # Returns
+    ///
+    /// A [`xai_feature_switches::Params`] snapshot valid for the lifetime of this request.
     fn evaluate_feature_switches(
         &self,
         proto_query: &pb::ScoredPostsQuery,
@@ -174,6 +247,15 @@ impl QueryBuilder {
         results.into()
     }
 
+    /// Fetch viewer metadata (roles, muted keywords, subscription level, etc.) from Gizmoduck.
+    ///
+    /// The call is bounded by [`VIEWER_ROLES_TIMEOUT_MS`]. On timeout or any RPC error,
+    /// [`ViewerData::default`] is returned so the request can continue with conservative
+    /// defaults rather than failing.
+    ///
+    /// # Arguments
+    ///
+    /// * `viewer_id` — The user ID of the requesting viewer.
     async fn fetch_viewer_data(&self, viewer_id: u64) -> ViewerData {
         match tokio::time::timeout(
             std::time::Duration::from_millis(VIEWER_ROLES_TIMEOUT_MS),
@@ -186,6 +268,11 @@ impl QueryBuilder {
         }
     }
 
+    /// Construct a `QueryBuilder` suitable for unit tests.
+    ///
+    /// Uses an empty feature-switch set, an empty decider, `"mock"` as the datacenter,
+    /// and a [`MockGizmoduckClient`] that returns default viewer data for every user ID.
+    /// Do not use in production.
     pub fn mock() -> Self {
         Self {
             feature_switches: Arc::new(FeatureSwitches::new(vec![]).unwrap()),
@@ -196,14 +283,30 @@ impl QueryBuilder {
     }
 }
 
+/// Root service struct that owns the two gRPC sub-servers: scored posts and For You feed.
+///
+/// `HomeMixerServer` implements [`xai_x_service_builder::XService`], which drives its async
+/// construction via [`HomeMixerServer::build`] and registers both services with the Tonic
+/// router via [`HomeMixerServer::register`].
 pub struct HomeMixerServer {
+    /// The scored-posts gRPC service, exposed as `ScoredPostsService`.
     scored_posts: Arc<ScoredPostsServer>,
+    /// The For You feed gRPC service, exposed as `ForYouFeedService`.
     for_you: Arc<ForYouFeedServer>,
 }
 
 
 #[tonic::async_trait]
 impl pb::scored_posts_service_server::ScoredPostsService for ScoredPostsServer {
+    /// Handle a production scored-posts request.
+    ///
+    /// Validates and hydrates the incoming [`pb::ScoredPostsQuery`] via [`QueryBuilder::build`],
+    /// runs the Phoenix candidate pipeline, and returns the resulting ranked [`ScoredPost`] list.
+    /// B3 trace context is propagated to the response headers.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Status::invalid_argument` if `viewer_id == 0`.
     #[xai_stats_macro::receive_stats(latency=Bucket500To2500)]
     async fn get_scored_posts(
         &self,
@@ -233,6 +336,19 @@ impl pb::scored_posts_service_server::ScoredPostsService for ScoredPostsServer {
         Ok(response)
     }
 
+    /// Handle a debug scored-posts request, forcing B3 sampling and accepting feature-switch
+    /// overrides.
+    ///
+    /// Identical flow to [`get_scored_posts`] except:
+    /// - B3 sampling is always forced (`force_sample`).
+    /// - Feature-switch overrides from [`pb::DebugScoredPostsQuery::feature_switch_overrides`]
+    ///   are applied on top of the normal evaluation.
+    /// - The response includes `debug_json`, a structured JSON representation of the full
+    ///   pipeline result for inspection.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Status::invalid_argument` if `viewer_id == 0`.
     #[xai_stats_macro::receive_stats(latency=Bucket500To2500)]
     async fn get_debug_scored_posts(
         &self,
@@ -269,6 +385,15 @@ impl pb::scored_posts_service_server::ScoredPostsService for ScoredPostsServer {
 
 #[tonic::async_trait]
 impl pb::for_you_feed_service_server::ForYouFeedService for ForYouFeedServer {
+    /// Serve the For You feed as a flat list of [`pb::FeedItem`] values.
+    ///
+    /// The inner [`pb::ForYouFeedQuery::query`] field must be present; the call returns
+    /// `Status::invalid_argument` if it is absent. The pipeline result is returned directly
+    /// without URT serialization.
+    ///
+    /// # Errors
+    ///
+    /// - `Status::invalid_argument` if the inner query is missing or `viewer_id == 0`.
     #[xai_stats_macro::receive_stats(latency=Bucket500To2500)]
     async fn get_for_you_feed(
         &self,
@@ -297,6 +422,21 @@ impl pb::for_you_feed_service_server::ForYouFeedService for ForYouFeedServer {
         Ok(response)
     }
 
+    /// Serve the For You feed in URT (Unified Rich Timelines) format, Thrift-serialized.
+    ///
+    /// In addition to the base pipeline flow, this handler:
+    /// 1. Extracts and decodes the pagination cursor (`cursor_str`). A malformed cursor is
+    ///    logged as a warning and silently ignored rather than returning an error.
+    /// 2. Sets `is_bottom_request`/`is_top_request` on the query based on the cursor type.
+    /// 3. Propagates `request_context` and `is_polling` from the proto query after the
+    ///    [`QueryBuilder`] has constructed the base query (those fields are not part of the
+    ///    standard query builder path).
+    /// 4. Serializes the assembled URT timeline response to binary Thrift.
+    ///
+    /// # Errors
+    ///
+    /// - `Status::invalid_argument` if the inner query is missing or `viewer_id == 0`.
+    /// - `Status::internal` if Thrift serialization fails.
     #[xai_stats_macro::receive_stats(latency=Bucket500To2500)]
     async fn get_for_you_feed_urt(
         &self,
@@ -350,6 +490,19 @@ impl pb::for_you_feed_service_server::ForYouFeedService for ForYouFeedServer {
 impl xai_x_service_builder::XService for HomeMixerServer {
     type Config = HomeMixerConfig;
 
+    /// Construct the `HomeMixerServer` from a fully-initialised [`xai_x_service_builder::ServiceContext`].
+    ///
+    /// Performs the following async initialisation steps in order:
+    /// 1. Builds the production [`ProdGizmoduckClient`] (panics if the client cannot be created).
+    /// 2. Constructs the shared [`QueryBuilder`].
+    /// 3. Builds the [`PhoenixCandidatePipeline`] for scored-posts retrieval.
+    /// 4. Wraps everything in a [`ScoredPostsServer`].
+    /// 5. Builds the [`ForYouCandidatePipeline`] (which depends on the scored-posts server).
+    /// 6. Wraps everything in a [`ForYouFeedServer`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if the Gizmoduck client cannot be initialised (connection failure at startup).
     async fn build(ctx: xai_x_service_builder::ServiceContext<HomeMixerConfig>) -> Self {
         let xai_x_service_builder::ServiceContext {
             feature_switches,
@@ -394,6 +547,16 @@ impl xai_x_service_builder::XService for HomeMixerServer {
         }
     }
 
+    /// Register both gRPC services with the Tonic [`tonic::service::RoutesBuilder`].
+    ///
+    /// Both `ScoredPostsServiceServer` and `ForYouFeedServiceServer` are configured with:
+    /// - Maximum message sizes from `params::MAX_GRPC_MESSAGE_SIZE`.
+    /// - Gzip and Zstd compression for both inbound and outbound messages.
+    ///
+    /// # Invariant
+    ///
+    /// Must be called exactly once after [`build`]. Calling it more than once will register
+    /// duplicate service routes on the same router.
     fn register(self: Arc<Self>, routes: &mut tonic::service::RoutesBuilder) {
         routes.add_service(
             pb::scored_posts_service_server::ScoredPostsServiceServer::from_arc(Arc::clone(
