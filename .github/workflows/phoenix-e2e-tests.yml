@@ -1,0 +1,42 @@
+name: Phoenix E2E Pipeline Tests
+
+on:
+  push:
+    paths:
+      - 'phoenix/**'
+      - '.github/workflows/phoenix-e2e-tests.yml'
+  pull_request:
+    paths:
+      - 'phoenix/**'
+      - '.github/workflows/phoenix-e2e-tests.yml'
+
+jobs:
+  test:
+    name: Phoenix End-to-End Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
+
+      - name: Install dependencies
+        working-directory: phoenix
+        run: uv sync
+
+      - name: Run end-to-end pipeline tests
+        working-directory: phoenix
+        run: uv run python3 -m pytest test_pipeline_e2e.py -v --tb=short
+
+      - name: Run full test suite
+        working-directory: phoenix
+        run: uv run python3 -m pytest -v --tb=short
