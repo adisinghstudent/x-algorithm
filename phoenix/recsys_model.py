@@ -20,9 +20,9 @@ import haiku as hk
 import jax
 import jax.numpy as jnp
 
-from grok import (
+from grok_transformer import (
     TransformerConfig,
-    Transformer,
+    TransformerModel as Transformer,
     layer_norm,
     right_anchored_rope_positions,
 )
