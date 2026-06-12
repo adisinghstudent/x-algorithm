@@ -1,0 +1,272 @@
+name: Issue Auto-Labeler
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+jobs:
+  label-and-guide:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Label issue by component and post guidance
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const owner = context.repo.owner;
+            const repo  = context.repo.repo;
+
+            // ── Component definitions ─────────────────────────────────────
+            const components = [
+              {
+                name:        'phoenix',
+                color:       'e6194b',
+                description: 'Ranking & retrieval model (JAX/Grok transformer)',
+                keywords:    [
+                  'phoenix', 'ranker', 'ranking', 'retrieval', 'transformer',
+                  'recsys', 'embedding', 'run_pipeline', 'run_ranker',
+                  'run_retrieval', 'grok', 'jax', 'haiku',
+                ],
+                guidance: `
+            ## 🔴 Phoenix — Ranking & Retrieval
+
+            Phoenix is the Grok-based JAX transformer that powers both retrieval (ANN candidate sourcing) and ranking (engagement prediction).
+
+            **Key entry points:**
+            - [\`phoenix/run_pipeline.py\`](phoenix/run_pipeline.py) — end-to-end retrieval → ranking pipeline
+            - [\`phoenix/runners.py\`](phoenix/runners.py) — \`PhoenixRankingRunner\` and \`PhoenixRetrievalRunner\`
+            - [\`phoenix/recsys_model.py\`](phoenix/recsys_model.py) — ranking transformer
+            - [\`phoenix/recsys_retrieval_model.py\`](phoenix/recsys_retrieval_model.py) — retrieval model
+
+            **Quick start:**
+            \`\`\`bash
+            cd phoenix
+            uv run python run_pipeline.py --artifacts_dir artifacts/ --user_id 42
+            \`\`\`
+
+            **When filing this issue, please include:**
+            - Phoenix model variant (ranking vs. retrieval)
+            - Python / JAX / Haiku version (\`uv run python -c "import jax; print(jax.__version__)")\`)
+            - Full stack trace if applicable
+            - Whether you are using the pre-trained artifacts or your own checkpoints
+
+            See [\`phoenix/README.md\`](phoenix/README.md) for full setup and model architecture details.
+            `.trim(),
+              },
+
+              {
+                name:        'home-mixer',
+                color:       '3cb44b',
+                description: 'Feed assembly, filtering, ads blending, and hydration (Rust)',
+                keywords:    [
+                  'home-mixer', 'home mixer', 'homemixer', 'feed assembly',
+                  'for_you_server', 'scored_posts', 'query hydrator', 'candidate hydrator',
+                  'ads blending', 'brand safety', 'bloom filter', 'impression',
+                  'selector', 'filter', 'scorer', 'side effect', 'mixer',
+                ],
+                guidance: `
+            ## 🟢 Home Mixer — Feed Assembly & Hydration
+
+            Home Mixer is the Rust service that assembles the final For You feed: it hydrates user/candidate context, blends ads, applies filters, and selects the ranked posts shown to users.
+
+            **Key source files:**
+            - [\`home-mixer/for_you_server.rs\`](home-mixer/for_you_server.rs) — main gRPC server entry point
+            - [\`home-mixer/sources/\`](home-mixer/sources/) — candidate sources (Phoenix, Thunder, Ads, Who-to-Follow)
+            - [\`home-mixer/candidate_hydrators/\`](home-mixer/candidate_hydrators/) — per-candidate enrichment (engagement counts, language, media, brand safety)
+            - [\`home-mixer/query_hydrators/\`](home-mixer/query_hydrators/) — user context (followed topics, starter packs, mutual follow graph)
+            - [\`home-mixer/ads/\`](home-mixer/ads/) — ad injection and brand-safety positioning
+            - [\`home-mixer/filters/\`](home-mixer/filters/) — post filters applied before ranking
+            - [\`home-mixer/scorers/\`](home-mixer/scorers/) — score normalization and blending
+
+            **When filing this issue, please include:**
+            - Which sub-module is affected (sources / hydrators / ads / filters / scorers / selectors)
+            - Rust compiler version (\`rustc --version\`)
+            - Whether the issue is in the Rust logic or in the protobuf interface definitions
+
+            See [\`home-mixer/\`](home-mixer/) for the full module layout.
+            `.trim(),
+              },
+
+              {
+                name:        'grox',
+                color:       '4363d8',
+                description: 'Content understanding: spam, classification, PTOS policy (Python)',
+                keywords:    [
+                  'grox', 'content understanding', 'spam', 'classifier', 'classification',
+                  'embedder', 'ptos', 'policy', 'task engine', 'plan', 'schedule',
+                  'dispatcher', 'engine.py', 'plans/', 'schedules/',
+                ],
+                guidance: `
+            ## 🔵 Grox — Content Understanding
+
+            Grox is the Python async pipeline for content-understanding workloads: spam detection, post-category classification, PTOS policy enforcement, and embedding generation.
+
+            **Key source files:**
+            - [\`grox/engine.py\`](grox/engine.py) — task-execution engine
+            - [\`grox/dispatcher.py\`](grox/dispatcher.py) — task dispatcher
+            - [\`grox/classifiers/\`](grox/classifiers/) — spam and category classifiers
+            - [\`grox/embedder/\`](grox/embedder/) — content embedding models
+            - [\`grox/plans/\`](grox/plans/) — task plan definitions
+            - [\`grox/schedules/\`](grox/schedules/) — execution schedules
+            - [\`grox/generators/\`](grox/generators/) — data generators
+
+            **Quick start:**
+            \`\`\`bash
+            cd grox
+            python main.py
+            \`\`\`
+
+            **When filing this issue, please include:**
+            - Which classifier or pipeline stage is affected
+            - Python version and any relevant dependency versions
+            - A minimal reproducible example if possible
+
+            See [\`grox/\`](grox/) for the full module layout.
+            `.trim(),
+              },
+
+              {
+                name:        'candidate-pipeline',
+                color:       'f58231',
+                description: 'Candidate sourcing, hydration, scoring, and filtering (Rust)',
+                keywords:    [
+                  'candidate-pipeline', 'candidate pipeline', 'candidatepipeline',
+                  'candidate_pipeline', 'candidate source', 'candidate hydrator',
+                  'candidate filter', 'candidate scorer', 'hydrator.rs',
+                  'scorer.rs', 'source.rs', 'filter.rs', 'selector.rs',
+                ],
+                guidance: `
+            ## 🟠 Candidate Pipeline — Sourcing & Hydration
+
+            The Candidate Pipeline is the Rust library that defines the shared abstractions for sourcing, hydrating, scoring, and filtering post candidates before they reach Phoenix ranking.
+
+            **Key source files:**
+            - [\`candidate-pipeline/candidate_pipeline.rs\`](candidate-pipeline/candidate_pipeline.rs) — pipeline orchestrator
+            - [\`candidate-pipeline/source.rs\`](candidate-pipeline/source.rs) — candidate source trait
+            - [\`candidate-pipeline/hydrator.rs\`](candidate-pipeline/hydrator.rs) — hydration trait and combinators
+            - [\`candidate-pipeline/scorer.rs\`](candidate-pipeline/scorer.rs) — scoring trait
+            - [\`candidate-pipeline/filter.rs\`](candidate-pipeline/filter.rs) — filtering trait
+            - [\`candidate-pipeline/selector.rs\`](candidate-pipeline/selector.rs) — post-filter selection
+            - [\`candidate-pipeline/query_hydrator.rs\`](candidate-pipeline/query_hydrator.rs) — user-context hydration
+
+            **When filing this issue, please include:**
+            - Whether the issue is in the trait definition or a specific implementation
+            - Rust compiler version (\`rustc --version\`)
+            - Which pipeline stage (source / hydrate / score / filter / select) the issue occurs in
+
+            See [\`candidate-pipeline/\`](candidate-pipeline/) for the full module layout.
+            `.trim(),
+              },
+
+              {
+                name:        'thunder',
+                color:       '911eb4',
+                description: 'In-network candidate sourcing from followed accounts (Rust/Kafka)',
+                keywords:    [
+                  'thunder', 'in-network', 'in network', 'followed accounts',
+                  'kafka', 'thunder_service', 'kafka_utils', 'deserializer',
+                  'posts/', 'thunder.rs',
+                ],
+                guidance: `
+            ## 🟣 Thunder — In-Network Candidate Sourcing
+
+            Thunder is the Rust + Kafka service that sources post candidates from accounts a user follows (in-network content).
+
+            **Key source files:**
+            - [\`thunder/thunder_service.rs\`](thunder/thunder_service.rs) — main service implementation
+            - [\`thunder/main.rs\`](thunder/main.rs) — binary entry point
+            - [\`thunder/kafka/\`](thunder/kafka/) — Kafka consumer configuration and offset management
+            - [\`thunder/kafka_utils.rs\`](thunder/kafka_utils.rs) — Kafka utility helpers
+            - [\`thunder/deserializer.rs\`](thunder/deserializer.rs) — post deserialization
+            - [\`thunder/posts/\`](thunder/posts/) — post data structures
+
+            **When filing this issue, please include:**
+            - Rust compiler version (\`rustc --version\`)
+            - Kafka broker version if relevant
+            - Whether the issue is in Kafka connectivity, deserialization, or the ranking interface
+            - Any error messages from \`RUST_LOG=debug cargo run\`
+
+            See [\`thunder/\`](thunder/) for the full module layout.
+            `.trim(),
+              },
+            ];
+
+            // ── 1. Ensure labels exist ─────────────────────────────────────
+            const existingLabels = await github.rest.issues.listLabelsForRepo({
+              owner, repo, per_page: 100,
+            });
+            const existingNames = new Set(existingLabels.data.map(l => l.name));
+
+            for (const comp of components) {
+              if (!existingNames.has(comp.name)) {
+                try {
+                  await github.rest.issues.createLabel({
+                    owner, repo,
+                    name:        comp.name,
+                    color:       comp.color,
+                    description: comp.description,
+                  });
+                  core.info(`Created label: ${comp.name}`);
+                } catch (err) {
+                  core.warning(`Could not create label ${comp.name}: ${err.message}`);
+                }
+              }
+            }
+
+            // ── 2. Keyword matching ────────────────────────────────────────
+            const text = (issue.title + ' ' + (issue.body || '')).toLowerCase();
+            const matched = components.filter(comp =>
+              comp.keywords.some(kw => text.includes(kw))
+            );
+
+            if (matched.length === 0) {
+              core.info('No component keywords matched — skipping.');
+              return;
+            }
+
+            core.info(`Matched components: ${matched.map(c => c.name).join(', ')}`);
+
+            // ── 3. Apply labels ────────────────────────────────────────────
+            await github.rest.issues.addLabels({
+              owner, repo,
+              issue_number: issue.number,
+              labels: matched.map(c => c.name),
+            });
+
+            // ── 4. Idempotent guidance comment ─────────────────────────────
+            const SENTINEL = '<!-- ara-component-guidance -->';
+
+            const comments = await github.rest.issues.listComments({
+              owner, repo,
+              issue_number: issue.number,
+              per_page: 100,
+            });
+            const alreadyCommented = comments.data.some(c =>
+              c.user.type === 'Bot' && c.body.includes(SENTINEL)
+            );
+
+            if (alreadyCommented) {
+              core.info('Guidance comment already posted — skipping duplicate.');
+              return;
+            }
+
+            const guidanceSections = matched.map(c => c.guidance).join('\n\n---\n\n');
+            const commentBody = `${SENTINEL}
+            Thanks for opening this issue! It has been automatically labelled based on the component(s) it relates to.
+
+            ${guidanceSections}
+
+            ---
+            *If this label is incorrect, remove it manually and re-label as needed. This comment is posted once and will not repeat on edits.*
+            `.replace(/^ {12}/gm, '');  // strip template indentation
+
+            await github.rest.issues.createComment({
+              owner, repo,
+              issue_number: issue.number,
+              body: commentBody,
+            });
+
+            core.info(`Posted guidance comment covering: ${matched.map(c => c.name).join(', ')}`);
