@@ -1,0 +1,251 @@
+name: Issue Router
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+jobs:
+  route-issue:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Detect component and apply label + guidance
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const issue = context.payload.issue;
+            const title = (issue.title || '').toLowerCase();
+            const body  = (issue.body  || '').toLowerCase();
+            const text  = title + ' ' + body;
+
+            // ── Component definitions ──────────────────────────────────────
+            const components = [
+              {
+                label: 'component: phoenix',
+                keywords: [
+                  'phoenix', 'ranker', 'ranking', 'recsys', 'grok model',
+                  'transformer', 'embedding', 'run_pipeline', 'run_ranker',
+                  'run_retrieval', 'retrieval model', 'moe', 'mixture of experts',
+                ],
+                guidance: [
+                  '### 🔥 Phoenix — Ranking & Retrieval',
+                  '',
+                  'This issue appears to relate to the **Phoenix** component, which handles',
+                  'transformer-based ranking and retrieval.',
+                  '',
+                  'Helpful resources:',
+                  '- [`phoenix/README.md`](phoenix/README.md) — overview and how to run the pipeline',
+                  '- [`phoenix/run_pipeline.py`](phoenix/run_pipeline.py) — end-to-end inference entry point',
+                  '- [`phoenix/grok.py`](phoenix/grok.py) — Grok-based transformer model',
+                  '- [`phoenix/recsys_model.py`](phoenix/recsys_model.py) — recommendation model',
+                  '',
+                  'To reproduce issues locally:',
+                  '```bash',
+                  'cd phoenix',
+                  'uv pip install -e .',
+                  'python run_pipeline.py --help',
+                  '```',
+                ],
+              },
+              {
+                label: 'component: home-mixer',
+                keywords: [
+                  'home-mixer', 'home mixer', 'mixer', 'for_you_server',
+                  'scored_posts', 'blending', 'ad injection', 'ads blend',
+                  'query hydrat', 'candidate hydrat', 'feed assembly',
+                ],
+                guidance: [
+                  '### 🏠 Home Mixer — Feed Assembly',
+                  '',
+                  'This issue appears to relate to the **Home Mixer** component, which assembles',
+                  'the final For You feed by blending candidates, applying filters, and injecting ads.',
+                  '',
+                  'Helpful resources:',
+                  '- [`home-mixer/main.rs`](home-mixer/main.rs) — service entry point',
+                  '- [`home-mixer/ads/`](home-mixer/ads/) — ad blending and brand-safety logic',
+                  '- [`home-mixer/candidate_hydrators/`](home-mixer/candidate_hydrators/) — post hydration',
+                  '- [`home-mixer/query_hydrators/`](home-mixer/query_hydrators/) — user-context hydration',
+                  '- [`home-mixer/filters/`](home-mixer/filters/) — feed filtering logic',
+                  '',
+                  'To build locally:',
+                  '```bash',
+                  'cargo build -p home-mixer',
+                  '```',
+                ],
+              },
+              {
+                label: 'component: grox',
+                keywords: [
+                  'grox', 'content understanding', 'spam detection', 'ptos',
+                  'policy enforcement', 'post category', 'classification',
+                  'embedder', 'dispatcher', 'task engine', 'classif',
+                ],
+                guidance: [
+                  '### 🧠 Grox — Content Understanding',
+                  '',
+                  'This issue appears to relate to the **Grox** component, which runs',
+                  'classifiers, embedders, and policy-enforcement tasks for content understanding.',
+                  '',
+                  'Helpful resources:',
+                  '- [`grox/main.py`](grox/main.py) — entry point',
+                  '- [`grox/engine.py`](grox/engine.py) — task-execution engine',
+                  '- [`grox/dispatcher.py`](grox/dispatcher.py) — task dispatcher',
+                  '- [`grox/classifiers/`](grox/classifiers/) — spam, PTOS, and category classifiers',
+                  '- [`grox/embedder/`](grox/embedder/) — embedding models',
+                  '',
+                  'To run locally:',
+                  '```bash',
+                  'cd grox',
+                  'python main.py --help',
+                  '```',
+                ],
+              },
+              {
+                label: 'component: candidate-pipeline',
+                keywords: [
+                  'candidate', 'candidate pipeline', 'candidate_pipeline',
+                  'scorer', 'selector', 'filter', 'hydrator', 'sourcing',
+                  'candidate source', 'who to follow', 'prompts',
+                ],
+                guidance: [
+                  '### 🔗 Candidate Pipeline — Sourcing & Scoring',
+                  '',
+                  'This issue appears to relate to the **Candidate Pipeline** component, which',
+                  'sources, hydrates, scores, and selects post candidates before blending.',
+                  '',
+                  'Helpful resources:',
+                  '- [`candidate-pipeline/candidate_pipeline.rs`](candidate-pipeline/candidate_pipeline.rs) — pipeline orchestration',
+                  '- [`candidate-pipeline/source.rs`](candidate-pipeline/source.rs) — candidate sources',
+                  '- [`candidate-pipeline/scorer.rs`](candidate-pipeline/scorer.rs) — scoring logic',
+                  '- [`candidate-pipeline/filter.rs`](candidate-pipeline/filter.rs) — candidate filters',
+                  '- [`candidate-pipeline/hydrator.rs`](candidate-pipeline/hydrator.rs) — candidate hydration',
+                  '',
+                  'To build locally:',
+                  '```bash',
+                  'cargo build -p candidate-pipeline',
+                  '```',
+                ],
+              },
+              {
+                label: 'component: thunder',
+                keywords: [
+                  'thunder', 'in-network', 'in network', 'following feed',
+                  'kafka', 'thunder_service', 'follower graph', 'social graph',
+                ],
+                guidance: [
+                  '### ⚡ Thunder — In-Network Retrieval',
+                  '',
+                  'This issue appears to relate to the **Thunder** component, which retrieves',
+                  'posts from accounts a user follows (in-network content).',
+                  '',
+                  'Helpful resources:',
+                  '- [`thunder/main.rs`](thunder/main.rs) — service entry point',
+                  '- [`thunder/thunder_service.rs`](thunder/thunder_service.rs) — core service logic',
+                  '- [`thunder/kafka/`](thunder/kafka/) — Kafka consumer/producer integration',
+                  '- [`thunder/posts/`](thunder/posts/) — post retrieval logic',
+                  '',
+                  'To build locally:',
+                  '```bash',
+                  'cargo build -p thunder',
+                  '```',
+                ],
+              },
+            ];
+
+            // ── Match components ───────────────────────────────────────────
+            const matched = components.filter(c =>
+              c.keywords.some(kw => text.includes(kw))
+            );
+
+            if (matched.length === 0) return; // nothing to label
+
+            // ── Apply labels (create if missing) ──────────────────────────
+            for (const c of matched) {
+              const labelName = c.label;
+              // Ensure the label exists in the repo
+              try {
+                await github.rest.issues.getLabel({
+                  owner: context.repo.owner,
+                  repo:  context.repo.repo,
+                  name:  labelName,
+                });
+              } catch (e) {
+                if (e.status === 404) {
+                  const colorMap = {
+                    'component: phoenix':            'e11d48',
+                    'component: home-mixer':         '0ea5e9',
+                    'component: grox':               '8b5cf6',
+                    'component: candidate-pipeline': 'f59e0b',
+                    'component: thunder':            '10b981',
+                  };
+                  await github.rest.issues.createLabel({
+                    owner:       context.repo.owner,
+                    repo:        context.repo.repo,
+                    name:        labelName,
+                    color:       colorMap[labelName] || 'cccccc',
+                    description: `Issues related to the ${labelName.replace('component: ', '')} component`,
+                  });
+                } else {
+                  throw e;
+                }
+              }
+
+              await github.rest.issues.addLabels({
+                owner:       context.repo.owner,
+                repo:        context.repo.repo,
+                issue_number: issue.number,
+                labels:      [labelName],
+              });
+            }
+
+            // ── Post guidance comment ──────────────────────────────────────
+            const header = [
+              '<!-- ara-issue-router -->',
+              'Thanks for filing an issue! 🙌 Based on the title and description, this',
+              `touches the following component${matched.length > 1 ? 's' : ''}:`,
+              '',
+            ];
+
+            const sections = matched.flatMap(c => [...c.guidance, '']);
+
+            const footer = [
+              '---',
+              '_This comment was posted automatically by the [Issue Router](.github/workflows/issue-router.yml) workflow._',
+              '_If the component label is wrong, simply remove it and add the correct one._',
+            ];
+
+            const body = [...header, ...sections, ...footer].join('\n');
+
+            // Avoid duplicate comments if the issue was edited
+            const existingComments = await github.rest.issues.listComments({
+              owner:        context.repo.owner,
+              repo:         context.repo.repo,
+              issue_number: issue.number,
+            });
+
+            const alreadyPosted = existingComments.data.some(
+              c => c.body && c.body.startsWith('<!-- ara-issue-router -->')
+            );
+
+            if (!alreadyPosted) {
+              await github.rest.issues.createComment({
+                owner:        context.repo.owner,
+                repo:         context.repo.repo,
+                issue_number: issue.number,
+                body,
+              });
+            } else {
+              // Update the existing comment so guidance stays current
+              const existing = existingComments.data.find(
+                c => c.body && c.body.startsWith('<!-- ara-issue-router -->')
+              );
+              await github.rest.issues.updateComment({
+                owner:      context.repo.owner,
+                repo:       context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            }
