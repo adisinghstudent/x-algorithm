@@ -55,7 +55,7 @@ class BangerInitialScreenClassifier(ContentClassifier):
         self._topics = None
 
     @staticmethod
-    def build_convo(post: Post, topics: list | None = None) -> Conversation:
+    def build_convo(post: Post, topics: list[str] | None = None) -> Conversation:
         convo = Conversation(conversation_id=uuid.uuid4().hex)
         convo.messages.append(
             Message(
@@ -76,7 +76,7 @@ class BangerInitialScreenClassifier(ContentClassifier):
         return convo
 
     async def classify(
-        self, post: Post, topics: list | None = None
+        self, post: Post, topics: list[str] | None = None
     ) -> list[ContentCategoryResult]:
         self._topics = topics
         return await super().classify(post)

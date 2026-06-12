@@ -3,6 +3,7 @@ import time
 import logging
 import json
 import numpy as np
+from collections.abc import Callable
 from grox.lm.post import LitePostRenderer, MMEmbedPostRenderer, EvalPostRenderer
 from grox.lm.convo import Image as ConvoImage, Video as ConvoVideo, Content
 from embed.embed_cli import XaiEmbeddingClient
@@ -25,7 +26,7 @@ class MultimodalPostEmbedderV2:
         self,
         model: str = "qwen3",
         use_grok_summary: bool = False,
-        renderer_version="mmembed_summary",
+        renderer_version: str = "mmembed_summary",
         use_media_descriptions: bool = False,
         use_post_context_summary: bool = False,
         use_grok_summary_path: str = "",
@@ -210,7 +211,7 @@ class MultimodalPostEmbedderV2:
             [document], is_query=is_query
         )
 
-    async def hydrate_grok_post_summary(self, post: Post):
+    async def hydrate_grok_post_summary(self, post: Post) -> None:
         query = StratoContentUnderstandingUnifiedPostAnnotations()
         res = await query.fetch(int(post.id))
         if res:
@@ -220,7 +221,7 @@ class MultimodalPostEmbedderV2:
     def get_detailed_instruct(self, instruction: str) -> str:
         return f"Instruct: {instruction}\nQuery: Please embed the following post:"
 
-    def _get_document_fn(self, document_version: str):
+    def _get_document_fn(self, document_version: str) -> Callable:
         if document_version == "default":
             return self.document_original
         if document_version == "v1":

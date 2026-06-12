@@ -14,7 +14,7 @@
 
 import logging
 from dataclasses import dataclass
-from typing import Any, NamedTuple, Optional, Tuple
+from typing import Any, NamedTuple
 
 import haiku as hk
 import jax
@@ -113,14 +113,14 @@ class RecsysEmbeddings:
     candidate_post_embeddings: jax.typing.ArrayLike
     history_author_embeddings: jax.typing.ArrayLike
     candidate_author_embeddings: jax.typing.ArrayLike
-    user_ip_embeddings: Optional[jax.typing.ArrayLike] = None
+    user_ip_embeddings: jax.typing.ArrayLike | None = None
 
 
 class RecsysModelOutput(NamedTuple):
     """Output of the recommendation model."""
 
     logits: jax.Array
-    continuous_preds: Optional[jax.Array] = None
+    continuous_preds: jax.Array | None = None
 
 
 class RecsysBatch(NamedTuple):
@@ -138,22 +138,22 @@ class RecsysBatch(NamedTuple):
     candidate_post_hashes: jax.typing.ArrayLike
     candidate_author_hashes: jax.typing.ArrayLike
     candidate_product_surface: jax.typing.ArrayLike
-    history_continuous_actions: Optional[jax.typing.ArrayLike] = None
-    candidate_impr_ts: Optional[jax.typing.ArrayLike] = None
-    candidate_post_creation_ts: Optional[jax.typing.ArrayLike] = None
-    user_ip_hashes: Optional[jax.typing.ArrayLike] = None
+    history_continuous_actions: jax.typing.ArrayLike | None = None
+    candidate_impr_ts: jax.typing.ArrayLike | None = None
+    candidate_post_creation_ts: jax.typing.ArrayLike | None = None
+    user_ip_hashes: jax.typing.ArrayLike | None = None
 
 
 def block_user_reduce(
-    user_hashes: jnp.ndarray,
-    user_embeddings: jnp.ndarray,
+    user_hashes: jax.Array,
+    user_embeddings: jax.Array,
     num_user_hashes: int,
     emb_size: int,
     embed_init_scale: float = 1.0,
     *,
-    user_ip_embeddings: Optional[jnp.ndarray] = None,
+    user_ip_embeddings: jax.Array | None = None,
     num_ip_hashes: int = 0,
-) -> Tuple[jax.Array, jax.Array]:
+) -> tuple[jax.Array, jax.Array]:
     """Combine multiple user hash embeddings into a single user representation.
 
     Args:
@@ -198,18 +198,18 @@ def block_user_reduce(
 
 
 def block_history_reduce(
-    history_post_hashes: jnp.ndarray,
-    history_post_embeddings: jnp.ndarray,
-    history_author_embeddings: jnp.ndarray,
-    history_product_surface_embeddings: jnp.ndarray,
-    history_actions_embeddings: jnp.ndarray,
+    history_post_hashes: jax.Array,
+    history_post_embeddings: jax.Array,
+    history_author_embeddings: jax.Array,
+    history_product_surface_embeddings: jax.Array,
+    history_actions_embeddings: jax.Array,
     num_item_hashes: int,
     num_author_hashes: int,
     embed_init_scale: float = 1.0,
     *,
-    history_continuous_embeddings: Optional[jnp.ndarray] = None,
-    history_post_age_embeddings: Optional[jnp.ndarray] = None,
-) -> Tuple[jax.Array, jax.Array]:
+    history_continuous_embeddings: jax.Array | None = None,
+    history_post_age_embeddings: jax.Array | None = None,
+) -> tuple[jax.Array, jax.Array]:
     """Combine history embeddings (post, author, actions, product_surface, ...) into sequence.
 
     Args:
@@ -269,16 +269,16 @@ def block_history_reduce(
 
 
 def block_candidate_reduce(
-    candidate_post_hashes: jnp.ndarray,
-    candidate_post_embeddings: jnp.ndarray,
-    candidate_author_embeddings: jnp.ndarray,
-    candidate_product_surface_embeddings: jnp.ndarray,
+    candidate_post_hashes: jax.Array,
+    candidate_post_embeddings: jax.Array,
+    candidate_author_embeddings: jax.Array,
+    candidate_product_surface_embeddings: jax.Array,
     num_item_hashes: int,
     num_author_hashes: int,
     embed_init_scale: float = 1.0,
     *,
-    candidate_post_age_embeddings: Optional[jnp.ndarray] = None,
-) -> Tuple[jax.Array, jax.Array]:
+    candidate_post_age_embeddings: jax.Array | None = None,
+) -> tuple[jax.Array, jax.Array]:
     """Combine candidate embeddings (post, author, product_surface, ...) into sequence.
 
     Args:
@@ -342,10 +342,10 @@ class PhoenixModelConfig:
     history_seq_len: int = 128
     candidate_seq_len: int = 32
 
-    name: Optional[str] = None
+    name: str | None = None
     fprop_dtype: Any = jnp.bfloat16
 
-    hash_config: HashConfig = None  # type: ignore
+    hash_config: HashConfig | None = None
 
     product_surface_vocab_size: int = 16
 
@@ -355,7 +355,7 @@ class PhoenixModelConfig:
 
     continuous_action_hidden_dim: int = 64
 
-    continuous_action_config: ContinuousActionConfig = None  # type: ignore
+    continuous_action_config: ContinuousActionConfig | None = None
 
     use_ip_address: bool = False
 
@@ -376,11 +376,11 @@ class PhoenixModelConfig:
         """Derived vocab size for post age buckets: num_normal + overflow + missing."""
         return (POST_AGE_MAX_MINUTES // self.post_age_granularity_mins) + 2
 
-    def initialize(self):
+    def initialize(self) -> "PhoenixModelConfig":
         self._initialized = True
         return self
 
-    def make(self):
+    def make(self) -> "PhoenixModel":
         if not self._initialized:
             logger.warning(f"PhoenixModel {self.name} is not initialized. Initializing.")
             self.initialize()

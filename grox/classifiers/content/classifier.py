@@ -64,7 +64,7 @@ class ContentClassifier(ABC):
         return res
 
     def _post_process_for_logging(
-        self, res: list[BaseModel], start_time, end_time
+        self, res: list[BaseModel], start_time: float, end_time: float
     ) -> None:
         for category in self.categories:
             Metrics.histogram(f"content.classification.latency").record(

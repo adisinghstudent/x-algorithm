@@ -2,7 +2,6 @@ import logging
 import re
 import traceback
 import uuid
-from typing import List
 
 
 from grox.data_loaders.media_loader import MediaLoader
@@ -117,12 +116,12 @@ class SafetyPtosCategoryClassifier(ContentClassifier):
     async def _to_convo(self, post: Post) -> Conversation:
         return self.build_convo(post)
 
-    async def _sample(self, convo: Conversation, post: Post = None) -> str:
+    async def _sample(self, convo: Conversation, post: Post | None = None) -> str:
         return await self.llm.sample(
             convo.interleave(), conversation_id=convo.conversation_id
         )
 
-    async def _parse(self, post: Post, output: str) -> List[ContentCategoryResult]:
+    async def _parse(self, post: Post, output: str) -> list[ContentCategoryResult]:
         match = self.result_pattern.search(output)
         if match:
             return [
@@ -279,10 +278,10 @@ class SafetyPtosPolicyClassifier(ContentClassifier):
                 convo.interleave(), conversation_id=convo.conversation_id
             )
 
-    async def _sample(self, convo: Conversation, post: Post = None) -> str:
+    async def _sample(self, convo: Conversation, post: Post | None = None) -> str:
         return await self.llm.sample(
             convo.interleave(), conversation_id=convo.conversation_id
         )
 
-    async def _parse(self, post: Post, output: str) -> List[ContentCategoryResult]:
+    async def _parse(self, post: Post, output: str) -> list[ContentCategoryResult]:
         return []
