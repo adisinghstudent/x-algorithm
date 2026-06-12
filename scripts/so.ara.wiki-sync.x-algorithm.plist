@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Label must be unique in ~/Library/LaunchAgents/ -->
+  <key>Label</key>
+  <string>so.ara.wiki-sync.x-algorithm</string>
+
+  <!-- Run the shell wrapper -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>/Users/adi/Code/x-algorithm/scripts/watch_wiki.sh</string>
+    <string>--notify</string>
+  </array>
+
+  <!-- Run every hour (3600 seconds) -->
+  <key>StartInterval</key>
+  <integer>3600</integer>
+
+  <!-- Also run once when loaded -->
+  <key>RunAtLoad</key>
+  <true/>
+
+  <!-- Logs -->
+  <key>StandardOutPath</key>
+  <string>/tmp/ara-wiki-sync-x-algorithm.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/ara-wiki-sync-x-algorithm-err.log</string>
+
+  <!-- Explicit PATH so launchd finds python3, git, osascript -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/opt/homebrew/sbin:/usr/sbin:/sbin</string>
+    <key>HOME</key>
+    <string>/Users/adi</string>
+  </dict>
+
+  <!-- Working directory -->
+  <key>WorkingDirectory</key>
+  <string>/Users/adi/Code/x-algorithm</string>
+</dict>
+</plist>
