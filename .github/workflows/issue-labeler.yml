@@ -1,0 +1,175 @@
+name: Issue Labeler
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+jobs:
+  label-and-comment:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Label issue by component
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const issue = context.payload.issue;
+            const title = (issue.title || '').toLowerCase();
+            const body  = (issue.body  || '').toLowerCase();
+            const text  = `${title} ${body}`;
+
+            // Component keyword map
+            const components = [
+              {
+                label: 'component: phoenix',
+                color: 'e11d48',
+                keywords: ['phoenix', 'ranker', 'ranking', 'moe', 'mixture of experts',
+                           'transformer', 'embedding', 'retrieval', 'run_pipeline',
+                           'run_ranker', 'run_retrieval', 'two-tower', 'candidate scoring'],
+                comment: [
+                  '### 🦅 Phoenix component',
+                  '',
+                  'This issue looks related to the **Phoenix** retrieval & ranking system.',
+                  '',
+                  '- Start here: [`phoenix/README.md`](../blob/main/phoenix/README.md)',
+                  '- End-to-end inference entry point: [`phoenix/run_pipeline.py`](../blob/main/phoenix/run_pipeline.py)',
+                  '- Model architecture: [`phoenix/model/`](../blob/main/phoenix/model/)',
+                  '',
+                  'When reporting a bug please include the checkpoint path, input shape, and any stack trace.',
+                ].join('\n'),
+              },
+              {
+                label: 'component: home-mixer',
+                color: '7c3aed',
+                keywords: ['home-mixer', 'home mixer', 'homemixer', 'feed blending',
+                           'ads', 'ad injection', 'brand safety', 'hydrator', 'blender',
+                           'timeline', 'mixer', 'served history', 'bloom filter'],
+                comment: [
+                  '### 🏠 Home Mixer component',
+                  '',
+                  'This issue looks related to **Home Mixer** — the feed-assembly and ads-blending layer.',
+                  '',
+                  '- Source: [`home-mixer/`](../blob/main/home-mixer/)',
+                  '- Ads blending: [`home-mixer/ads/`](../blob/main/home-mixer/ads/)',
+                  '- Candidate hydrators live in [`home-mixer/`](../blob/main/home-mixer/)',
+                  '',
+                  'When reporting a bug please include the mixer config, candidate count, and observed output order.',
+                ].join('\n'),
+              },
+              {
+                label: 'component: grox',
+                color: 'ea580c',
+                keywords: ['grox', 'content understanding', 'spam detection', 'spam classifier',
+                           'ptos', 'policy', 'category classification', 'post-category',
+                           'task engine', 'embedder', 'classifier'],
+                comment: [
+                  '### 🔬 Grox component',
+                  '',
+                  'This issue looks related to **Grox** — the content-understanding pipeline.',
+                  '',
+                  '- Source: [`grox/`](../blob/main/grox/)',
+                  '- Includes spam detection, post-category classification, and PTOS policy enforcement.',
+                  '',
+                  'When reporting a bug please include the task name, input post ID (anonymised), and classifier output.',
+                ].join('\n'),
+              },
+              {
+                label: 'component: candidate-pipeline',
+                color: '0891b2',
+                keywords: ['candidate-pipeline', 'candidate pipeline', 'candidatepipeline',
+                           'candidate source', 'sourcing', 'out-of-network', 'out of network',
+                           'who to follow', 'starter pack', 'topic', 'topics candidate',
+                           'candidate hydrator', 'mutual follow'],
+                comment: [
+                  '### 🔗 Candidate Pipeline component',
+                  '',
+                  'This issue looks related to the **Candidate Pipeline** — candidate sourcing and hydration.',
+                  '',
+                  '- Source: [`candidate-pipeline/`](../blob/main/candidate-pipeline/)',
+                  '- Covers out-of-network candidate sources, hydrators (engagement counts, language codes,',
+                  '  media detection, quote-post expansion, mutual follow scores), and who-to-follow suggestions.',
+                  '',
+                  'When reporting a bug please include the candidate source name and the hydrator that misbehaves.',
+                ].join('\n'),
+              },
+              {
+                label: 'component: thunder',
+                color: '16a34a',
+                keywords: ['thunder', 'in-network', 'in network', 'followed accounts',
+                           'follow graph', 'social graph', 'network tweets', 'network posts'],
+                comment: [
+                  '### ⚡ Thunder component',
+                  '',
+                  'This issue looks related to **Thunder** — in-network content retrieval from followed accounts.',
+                  '',
+                  '- Source: [`thunder/`](../blob/main/thunder/)',
+                  '- Thunder fetches and scores posts from accounts the requesting user follows.',
+                  '',
+                  'When reporting a bug please include the graph query parameters and the unexpected posts observed.',
+                ].join('\n'),
+              },
+            ];
+
+            // Ensure labels exist, then apply matching ones and post a single comment
+            const matchedComponents = [];
+
+            for (const comp of components) {
+              // Create label if it doesn't exist
+              try {
+                await github.rest.issues.createLabel({
+                  owner: context.repo.owner,
+                  repo:  context.repo.repo,
+                  name:  comp.label,
+                  color: comp.color,
+                  description: `Issues relating to the ${comp.label.replace('component: ', '')} component`,
+                });
+              } catch (err) {
+                // 422 = label already exists — safe to ignore
+                if (err.status !== 422) throw err;
+              }
+
+              const matched = comp.keywords.some(kw => text.includes(kw));
+              if (matched) {
+                matchedComponents.push(comp);
+              }
+            }
+
+            if (matchedComponents.length === 0) return;
+
+            // Apply labels
+            await github.rest.issues.addLabels({
+              owner:        context.repo.owner,
+              repo:         context.repo.repo,
+              issue_number: issue.number,
+              labels:       matchedComponents.map(c => c.label),
+            });
+
+            // Check whether we already commented on this issue (avoid duplicate comments on edit)
+            const comments = await github.rest.issues.listComments({
+              owner:        context.repo.owner,
+              repo:         context.repo.repo,
+              issue_number: issue.number,
+            });
+            const alreadyCommented = comments.data.some(
+              c => c.body.includes('<!-- ara-component-guidance -->')
+            );
+            if (alreadyCommented) return;
+
+            // Build comment body
+            const sections = matchedComponents.map(c => c.comment).join('\n\n---\n\n');
+            const commentBody = [
+              '<!-- ara-component-guidance -->',
+              '> 🤖 **Ara Component Guidance** — this comment is auto-generated.',
+              '',
+              sections,
+            ].join('\n');
+
+            await github.rest.issues.createComment({
+              owner:        context.repo.owner,
+              repo:         context.repo.repo,
+              issue_number: issue.number,
+              body:         commentBody,
+            });
