@@ -20,7 +20,7 @@ import haiku as hk
 import jax
 import jax.numpy as jnp
 
-from grok import (
+from grok_transformer import (
     TransformerConfig,
     Transformer,
     layer_norm,

@@ -16,7 +16,7 @@ import jax.numpy as jnp
 import numpy as np
 import pytest
 
-from grok import make_recsys_attn_mask, right_anchored_rope_positions
+from grok_transformer import make_recsys_attn_mask, right_anchored_rope_positions
 from recsys_model import compute_post_age_bucket, normalize_continuous_value, NormConfig
 
 

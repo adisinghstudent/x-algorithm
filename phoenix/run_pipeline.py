@@ -51,7 +51,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from grok import TransformerConfig
+from grok_transformer import TransformerConfig
 from recsys_model import (
     HashConfig,
     PhoenixModelConfig,
