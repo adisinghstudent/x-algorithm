@@ -53,7 +53,7 @@ class KafkaLoader(MessageQueueLoader):
             )
             return True
 
-    async def start(self):
+    async def start(self) -> None:
         logger.info(f"Initializing KafkaLoader, topic: {self.topic_name}")
         self._initialized = True
         await self.consumer.start()
@@ -61,7 +61,7 @@ class KafkaLoader(MessageQueueLoader):
         self._initialized = True
         logger.info(f"KafkaLoader initialized, topic: {self.topic_name}")
 
-    async def stop(self):
+    async def stop(self) -> None:
         logger.warning(f"Stopping KafkaLoader, topic: {self.topic_name}")
         self._shutdown_event.set()
         try:
@@ -89,7 +89,7 @@ class KafkaLoader(MessageQueueLoader):
                 )
                 yield None
 
-    async def ack(self, mid: str, success: bool = True):
+    async def ack(self, mid: str, success: bool = True) -> None:
         pass
 
     @abstractmethod

@@ -53,7 +53,7 @@ class TaskGenerator(ABC):
     def _poll(self) -> AsyncGenerator[TaskPayload | None, None]:
         pass
 
-    async def ack(self, result: TaskResult):
+    async def ack(self, result: TaskResult) -> None:
         pass
 
     def identify_task_origin(self, result: TaskResult) -> TaskGeneratorType | None:
@@ -130,7 +130,7 @@ class PriorityTaskGenerator(TaskGenerator):
             if not polled:
                 yield None
 
-    async def ack(self, result: TaskResult):
+    async def ack(self, result: TaskResult) -> None:
         logger.debug(f"Acknowledging task {result.task.payload_id}")
         label = self._result_cache.pop(result.task.payload_id, None)
         if not label:

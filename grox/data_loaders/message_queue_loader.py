@@ -23,11 +23,11 @@ class MessageQueueLoader(ABC):
         pass
 
     @abstractmethod
-    async def start(self):
+    async def start(self) -> None:
         pass
 
     @abstractmethod
-    async def stop(self):
+    async def stop(self) -> None:
         pass
 
     @abstractmethod
@@ -35,5 +35,5 @@ class MessageQueueLoader(ABC):
         pass
 
     @abstractmethod
-    async def ack(self, mid: str, success: bool = True):
+    async def ack(self, mid: str, success: bool = True) -> None:
         pass

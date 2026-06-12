@@ -80,13 +80,13 @@ class ReplyRankingScoreStratoLoader:
     @classmethod
     async def save_reply_ranking_score(
         cls, post_id: str, reply_ranking_score: ReplyRankingScore
-    ):
+    ) -> None:
         await cls.strato.put(int(post_id), reply_ranking_score)
 
     @classmethod
     async def save_reply_ranking_kafka_v2(
         cls, post_id: str, reply_ranking_score_kafka: ReplyRankingScoreKafka
-    ):
+    ) -> None:
         await cls.reply_ranking_v2_kafka_strato.insert(
             int(post_id), reply_ranking_score_kafka
         )
@@ -98,7 +98,7 @@ class ReplySpamStratoLoader:
     @classmethod
     async def save_spam_reply_annotation(
         cls, post_id: str, score: float, positive: bool, reason: str
-    ):
+    ) -> None:
         await cls.strato.put(int(post_id), score, positive, reason)
 
 
