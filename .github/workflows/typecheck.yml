@@ -1,0 +1,51 @@
+name: Type Check
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "grox/**/*.py"
+      - "phoenix/**/*.py"
+      - "pyrightconfig.json"
+      - ".github/workflows/typecheck.yml"
+  pull_request:
+    paths:
+      - "grox/**/*.py"
+      - "phoenix/**/*.py"
+      - "pyrightconfig.json"
+      - ".github/workflows/typecheck.yml"
+
+jobs:
+  pyright:
+    name: Pyright type check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Install phoenix dependencies (includes pyright)
+        working-directory: phoenix
+        run: uv pip install --system -e ".[dev]" pyright
+
+      - name: Install grox stub dependencies
+        run: |
+          uv pip install --system \
+            pydantic \
+            tenacity \
+            numpy \
+            jax \
+            dm-haiku
+
+      - name: Run pyright on phoenix/
+        working-directory: phoenix
+        run: pyright --project ../pyrightconfig.json phoenix/
+
+      - name: Run pyright on grox/
+        run: pyright --project pyrightconfig.json grox/
