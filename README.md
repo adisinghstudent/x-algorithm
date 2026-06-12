@@ -8,6 +8,7 @@ This repository contains the core recommendation system powering the "For You" f
 
 - [Updates — May 15th, 2026](#updates--may-15th-2026)
 - [Overview](#overview)
+- [Open-Source vs. Production](#open-source-vs-production)
 - [System Architecture](#system-architecture)
 - [Components](#components)
   - [Home Mixer](#home-mixer)
@@ -53,6 +54,12 @@ The For You feed algorithm retrieves, ranks, and filters posts from two sources:
 Both sources are combined and ranked together using **Phoenix**, a Grok-based transformer model that predicts engagement probabilities for each post. The final score is a weighted combination of these predicted engagements.
 
 We have eliminated every single hand-engineered feature and most heuristics from the system. The Grok-based transformer does all the heavy lifting by understanding your engagement history (what you liked, replied to, shared, etc.) and using that to determine what content is relevant to you.
+
+---
+
+## Open-Source vs. Production
+
+The models, corpus, and serving infrastructure in this repository are not production-equivalent. Before building on or benchmarking this code, read [OSS_VS_PRODUCTION.md](OSS_VS_PRODUCTION.md) for an honest comparison of model size, corpus scale, feature availability, latency, and the simplifications made for clarity.
 
 ---
 
