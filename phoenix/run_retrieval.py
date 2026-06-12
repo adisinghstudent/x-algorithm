@@ -28,7 +28,7 @@ from runners import (
 )
 
 
-def main():
+def main() -> None:
     # Model configuration - same architecture as Phoenix ranker
     emb_size = 128  # Embedding dimension
     num_actions = len(ACTIONS)  # Number of explicit engagement actions

@@ -14,7 +14,7 @@
 
 import logging
 from dataclasses import dataclass
-from typing import Any, NamedTuple, Optional, Tuple
+from typing import Any, NamedTuple
 
 import haiku as hk
 import jax
@@ -58,7 +58,7 @@ class CandidateTower(hk.Module):
 
     emb_size: int
     enable_linear_proj: bool = True
-    name: Optional[str] = None
+    name: str | None = None
 
     def __call__(self, post_author_embedding: jax.Array) -> jax.Array:
         """Project post+author embeddings to normalized representation.
@@ -125,10 +125,10 @@ class PhoenixRetrievalModelConfig:
     history_seq_len: int = 128
     candidate_seq_len: int = 32
 
-    name: Optional[str] = None
+    name: str | None = None
     fprop_dtype: Any = jnp.bfloat16
 
-    hash_config: HashConfig = None  # type: ignore
+    hash_config: HashConfig | None = None
 
     product_surface_vocab_size: int = 16
 
@@ -140,11 +140,11 @@ class PhoenixRetrievalModelConfig:
         if self.hash_config is None:
             self.hash_config = HashConfig()
 
-    def initialize(self):
+    def initialize(self) -> "PhoenixRetrievalModelConfig":
         self._initialized = True
         return self
 
-    def make(self):
+    def make(self) -> "PhoenixRetrievalModel":
         if not self._initialized:
             logger.warning(f"PhoenixRetrievalModel {self.name} is not initialized. Initializing.")
             self.initialize()
@@ -171,7 +171,7 @@ class PhoenixRetrievalModel(hk.Module):
     model: Transformer
     config: PhoenixRetrievalModelConfig
     fprop_dtype: Any = jnp.bfloat16
-    name: Optional[str] = None
+    name: str | None = None
 
     def _get_action_embeddings(
         self,
@@ -222,7 +222,7 @@ class PhoenixRetrievalModel(hk.Module):
         self,
         batch: RecsysBatch,
         recsys_embeddings: RecsysEmbeddings,
-    ) -> Tuple[jax.Array, jax.Array]:
+    ) -> tuple[jax.Array, jax.Array]:
         """Build user representation from user features and history.
 
         Uses the Phoenix transformer to encode user + history embeddings
@@ -294,7 +294,7 @@ class PhoenixRetrievalModel(hk.Module):
         self,
         batch: RecsysBatch,
         recsys_embeddings: RecsysEmbeddings,
-    ) -> Tuple[jax.Array, jax.Array]:
+    ) -> tuple[jax.Array, jax.Array]:
         """Build candidate (item) representations.
 
         Projects post + author embeddings to a shared embedding space
@@ -333,7 +333,7 @@ class PhoenixRetrievalModel(hk.Module):
         recsys_embeddings: RecsysEmbeddings,
         corpus_embeddings: jax.Array,
         top_k: int,
-        corpus_mask: Optional[jax.Array] = None,
+        corpus_mask: jax.Array | None = None,
     ) -> RetrievalOutput:
         """Retrieve top-k candidates from corpus for each user.
 
@@ -364,8 +364,8 @@ class PhoenixRetrievalModel(hk.Module):
         user_representation: jax.Array,
         corpus_embeddings: jax.Array,
         top_k: int,
-        corpus_mask: Optional[jax.Array] = None,
-    ) -> Tuple[jax.Array, jax.Array]:
+        corpus_mask: jax.Array | None = None,
+    ) -> tuple[jax.Array, jax.Array]:
         """Retrieve top-k candidates from a corpus for each user.
 
         Args:

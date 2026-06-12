@@ -70,7 +70,7 @@ class ContinuousActionConfig:
     loss_weight: float = 0.0
     loss_type: str = "mae"
     tweedie_power: float = 1.5
-    norm_config: NormConfig = None  # type: ignore
+    norm_config: NormConfig | None = None
 
     def __post_init__(self):
         if self.norm_config is None:
@@ -78,9 +78,9 @@ class ContinuousActionConfig:
 
 
 def normalize_continuous_value(
-    values: jnp.ndarray,
+    values: jax.Array,
     config: NormConfig,
-) -> jnp.ndarray:
+) -> jax.Array:
     """Normalize continuous values to 0-1 range."""
     values_clamped = jnp.clip(values, 0.0, config.norm_scale)
 
@@ -399,7 +399,7 @@ class PhoenixModel(hk.Module):
     model: Transformer
     config: PhoenixModelConfig
     fprop_dtype: Any = jnp.bfloat16
-    name: Optional[str] = None
+    name: str | None = None
 
     def _get_action_embeddings(
         self,
@@ -486,7 +486,7 @@ class PhoenixModel(hk.Module):
 
     def _project_continuous_value_to_embedding(
         self,
-        values: jnp.ndarray,
+        values: jax.Array,
         D: int,
         param_name: str,
         norm_config: NormConfig,
@@ -521,7 +521,7 @@ class PhoenixModel(hk.Module):
         self,
         batch: RecsysBatch,
         recsys_embeddings: RecsysEmbeddings,
-    ) -> Tuple[jax.Array, jax.Array, int]:
+    ) -> tuple[jax.Array, jax.Array, int]:
         """Build input embeddings from batch and pre-looked-up embeddings.
 
         Args:

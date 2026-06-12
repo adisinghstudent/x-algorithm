@@ -21,7 +21,7 @@ from recsys_model import PhoenixModelConfig, HashConfig
 from runners import RecsysInferenceRunner, ModelRunner, create_example_batch, ACTIONS
 
 
-def main():
+def main() -> None:
     # Model configuration
     emb_size = 128  # Embedding dimension
     num_actions = len(ACTIONS)  # Number of explicit engagement actions

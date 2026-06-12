@@ -45,6 +45,8 @@ import argparse
 import json
 import logging
 import os
+from collections.abc import Callable
+from typing import Any
 
 import haiku as hk
 import jax
@@ -73,7 +75,13 @@ IDX_DWELL = 11  # CLIENT_TWEET_RECAP_DWELLED
 IDX_VQV = 13  # CLIENT_TWEET_VIDEO_QUALITY_VIEW
 
 
-def _hash_ids(ids, scales, biases, modulus, num_buckets):
+def _hash_ids(
+    ids: np.ndarray | list[int],
+    scales: list[int],
+    biases: list[int],
+    modulus: int,
+    num_buckets: int,
+) -> np.ndarray:
     """Hash IDs using the same linear congruential hash as training.
 
     Uses numpy int64 arithmetic (wrapping overflow) to match training.
@@ -90,7 +98,13 @@ def _hash_ids(ids, scales, biases, modulus, num_buckets):
     return out
 
 
-def build_hash_functions(config):
+def build_hash_functions(
+    config: dict[str, Any],
+) -> tuple[
+    Callable[[np.ndarray], np.ndarray],
+    Callable[[np.ndarray], np.ndarray],
+    Callable[[np.ndarray], np.ndarray],
+]:
     """Build hash functions from published config."""
     hp = config["hash_params"]
     pad = 65
@@ -115,7 +129,7 @@ def build_hash_functions(config):
     return hash_user, hash_item, hash_author
 
 
-def build_unified_emb_table(emb_dict, config):
+def build_unified_emb_table(emb_dict: dict[str, np.ndarray], config: dict[str, Any]) -> np.ndarray:
     """Reconstruct monolithic embedding table from split tables."""
     emb_size = config["emb_size"]
     uv = config["user_vocab_size"]
@@ -129,7 +143,7 @@ def build_unified_emb_table(emb_dict, config):
     return table
 
 
-def build_model_config(config, config_class):
+def build_model_config(config: dict[str, Any], config_class: type[Any]) -> Any:
     """Build a model config from the published JSON config."""
     kwargs = dict(
         emb_size=config["emb_size"],
@@ -162,7 +176,7 @@ def build_model_config(config, config_class):
     return mc
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description="Run retrieval + ranking pipeline")
     parser.add_argument("--artifacts_dir", default="./artifacts")
     parser.add_argument(
