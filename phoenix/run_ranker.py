@@ -16,7 +16,7 @@ import logging
 
 import numpy as np
 
-from grok import TransformerConfig
+from grok_transformer import TransformerConfig
 from recsys_model import PhoenixModelConfig, HashConfig
 from runners import RecsysInferenceRunner, ModelRunner, create_example_batch, ACTIONS
 

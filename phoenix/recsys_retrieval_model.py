@@ -20,7 +20,7 @@ import haiku as hk
 import jax
 import jax.numpy as jnp
 
-from grok import TransformerConfig, Transformer
+from grok_transformer import TransformerConfig, Transformer
 from recsys_model import (
     HashConfig,
     RecsysBatch,
