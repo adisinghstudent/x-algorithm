@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  so.ara.wiki-sync.x-algorithm.plist
+  ====================================
+  Launchd user agent that runs watch_wiki.sh every hour to keep .ara/wiki/
+  in sync with the latest commits in the x-algorithm repo.
+
+  INSTALL:
+    cp scripts/so.ara.wiki-sync.x-algorithm.plist \
+       ~/Library/LaunchAgents/so.ara.wiki-sync.x-algorithm.plist
+    launchctl load ~/Library/LaunchAgents/so.ara.wiki-sync.x-algorithm.plist
+
+  UNINSTALL:
+    launchctl unload ~/Library/LaunchAgents/so.ara.wiki-sync.x-algorithm.plist
+    rm ~/Library/LaunchAgents/so.ara.wiki-sync.x-algorithm.plist
+
+  CHECK STATUS:
+    launchctl list | grep ara.wiki
+    tail -f /usr/local/var/log/ara-wiki-sync.log
+
+  NOTE: Update the ProgramArguments path below if the repo is not at
+  /Users/adi/Code/x-algorithm. The script auto-detects the repo root
+  from its own location, so only the path to watch_wiki.sh needs updating.
+-->
+<plist version="1.0">
+<dict>
+  <!-- Unique label for launchd -->
+  <key>Label</key>
+  <string>so.ara.wiki-sync.x-algorithm</string>
+
+  <!-- Run watch_wiki.sh from the repo -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>/Users/adi/Code/x-algorithm/scripts/watch_wiki.sh</string>
+  </array>
+
+  <!-- Run every 3600 seconds (1 hour) -->
+  <key>StartInterval</key>
+  <integer>3600</integer>
+
+  <!-- Also run once shortly after the agent is loaded -->
+  <key>RunAtLoad</key>
+  <true/>
+
+  <!-- Redirect stdout/stderr to a dedicated log file -->
+  <key>StandardOutPath</key>
+  <string>/tmp/ara-wiki-sync-x-algorithm.log</string>
+  <key>StandardErrorPath</key>
+  <string>/tmp/ara-wiki-sync-x-algorithm-err.log</string>
+
+  <!-- Keep PATH sane so git and python3 are found -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/usr/bin:/bin:/opt/homebrew/bin:/Users/adi/.bun/bin</string>
+    <key>HOME</key>
+    <string>/Users/adi</string>
+  </dict>
+
+  <!-- Working directory -->
+  <key>WorkingDirectory</key>
+  <string>/Users/adi/Code/x-algorithm</string>
+</dict>
+</plist>
