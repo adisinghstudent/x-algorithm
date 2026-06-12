@@ -17,7 +17,7 @@ import functools
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, List, NamedTuple, Optional, Tuple
+from typing import Any, NamedTuple, Optional
 
 import haiku as hk
 import jax
@@ -57,7 +57,7 @@ def load_model_params(checkpoint_path: str) -> hk.Params:
     return hk.data_structures.to_haiku_dict(params)
 
 
-def load_embedding_table(path: str) -> np.ndarray:
+def load_embedding_table(path: str) -> dict[str, np.ndarray]:
     """Load an embedding table from an exported checkpoint.
 
     Args:
@@ -167,11 +167,11 @@ class BaseModelRunner(ABC):
         return "model"
 
     @abstractmethod
-    def make_forward_fn(self):
+    def make_forward_fn(self) -> hk.Transformed:
         """Create the forward function. Must be implemented by subclasses."""
         pass
 
-    def initialize(self):
+    def initialize(self) -> None:
         """Initialize the model runner."""
         self.model.initialize()
         self.model.fprop_dtype = jnp.bfloat16
@@ -225,12 +225,12 @@ class BaseInferenceRunner(ABC):
         )
 
     @abstractmethod
-    def initialize(self):
+    def initialize(self) -> None:
         """Initialize the inference runner. Must be implemented by subclasses."""
         pass
 
 
-ACTIONS: List[str] = [
+ACTIONS: list[str] = [
     "favorite_score",
     "reply_score",
     "repost_score",
@@ -252,7 +252,7 @@ ACTIONS: List[str] = [
     "dwell_time",
 ]
 
-CONTINUOUS_ACTIONS: List[str] = [
+CONTINUOUS_ACTIONS: list[str] = [
     "reserved",
     "dwell_time",
     "video_watch_time",
@@ -263,7 +263,7 @@ CONTINUOUS_ACTIONS: List[str] = [
     "reserved_6",
 ]
 
-NEGATIVE_FEEDBACK_INDICES: List[int] = [
+NEGATIVE_FEEDBACK_INDICES: list[int] = [
     14,
     15,
     16,
@@ -323,7 +323,7 @@ class ModelRunner(BaseModelRunner):
     def _model_name(self) -> str:
         return "ranking model"
 
-    def make_forward_fn(self):  # type: ignore
+    def make_forward_fn(self) -> hk.Transformed:  # type: ignore
         def forward(batch: RecsysBatch, recsys_embeddings: RecsysEmbeddings):
             out = self.model.make()(batch, recsys_embeddings)
             return out
@@ -343,7 +343,7 @@ class ModelRunner(BaseModelRunner):
         init_data: RecsysBatch,
         init_embeddings: RecsysEmbeddings,
         checkpoint_path: Optional[str] = None,
-    ):
+    ) -> TrainingState:
         if checkpoint_path is not None:
             params = load_model_params(checkpoint_path)
             return TrainingState(params=params)
@@ -366,7 +366,7 @@ class RecsysInferenceRunner(BaseInferenceRunner):
     def runner(self) -> ModelRunner:
         return self._runner
 
-    def initialize(self):
+    def initialize(self) -> None:
         """Initialize the inference runner."""
         runner = self.runner
 
@@ -457,7 +457,7 @@ def create_example_batch(
     include_continuous_actions: bool = False,
     include_timestamps: bool = False,
     num_continuous_actions: int = 8,
-) -> Tuple[RecsysBatch, RecsysEmbeddings]:
+) -> tuple[RecsysBatch, RecsysEmbeddings]:
     """Create an example batch with random data for testing.
 
     This simulates a recommendation scenario where:
@@ -602,7 +602,7 @@ class RetrievalModelRunner(BaseModelRunner):
     def _model_name(self) -> str:
         return "retrieval model"
 
-    def make_forward_fn(self):  # type: ignore
+    def make_forward_fn(self) -> hk.Transformed:  # type: ignore
         def forward(
             batch: RecsysBatch,
             recsys_embeddings: RecsysEmbeddings,
@@ -636,7 +636,7 @@ class RetrievalModelRunner(BaseModelRunner):
         init_embeddings: RecsysEmbeddings,
         corpus_embeddings: jax.Array,
         top_k: int,
-    ):
+    ) -> TrainingState:
         rng = jax.random.PRNGKey(self.rng_seed)
         state = self.init(rng, init_data, init_embeddings, corpus_embeddings, top_k)
         return state
@@ -667,7 +667,7 @@ class RecsysRetrievalInferenceRunner(BaseInferenceRunner):
     def runner(self) -> RetrievalModelRunner:
         return self._runner
 
-    def initialize(self):
+    def initialize(self) -> None:
         """Initialize the retrieval inference runner."""
         runner = self.runner
 
@@ -747,7 +747,7 @@ class RecsysRetrievalInferenceRunner(BaseInferenceRunner):
         self,
         corpus_embeddings: jax.Array,
         corpus_post_ids: jax.Array,
-    ):
+    ) -> None:
         """Set the corpus embeddings for retrieval.
 
         Args:
@@ -785,7 +785,7 @@ def create_example_corpus(
     corpus_size: int,
     emb_size: int,
     seed: int = 123,
-) -> Tuple[jax.Array, jax.Array]:
+) -> tuple[jax.Array, jax.Array]:
     """Create example corpus embeddings for testing retrieval.
 
     Args:

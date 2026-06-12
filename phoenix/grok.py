@@ -29,7 +29,7 @@ class TrainingState(NamedTuple):
     params: hk.Params
 
 
-def ffn_size(emb_size, widening_factor):
+def ffn_size(emb_size: int, widening_factor: float) -> int:
     _ffn_size = int(widening_factor * emb_size) * 2 // 3
     _ffn_size = _ffn_size + (8 - _ffn_size) % 8  # ensure it's a multiple of 8
     logger.debug(f"emd_size: {emb_size} adjusted ffn_size: {_ffn_size}")
@@ -193,7 +193,7 @@ class RMSNorm(hk.RMSNorm):
     ):
         super().__init__(axis, eps, create_scale=create_scale, name=name)
 
-    def __call__(self, inputs: jax.Array):
+    def __call__(self, inputs: jax.Array) -> jax.Array:
         fprop_dtype = inputs.dtype
         param_shape = (inputs.shape[-1],)
         if self.create_scale:
@@ -489,7 +489,7 @@ class DecoderLayer(hk.Module):
         """Transforms input embedding sequences to output embedding sequences."""
         del padding_mask  # Unused.
 
-        def layer_norm(x):
+        def layer_norm(x: jax.Array) -> jax.Array:
             return hk_rms_norm(x)
 
         h = inputs
@@ -524,7 +524,7 @@ class DecoderLayer(hk.Module):
         )
 
 
-def layer_norm(x):
+def layer_norm(x: jax.Array) -> jax.Array:
     return hk_rms_norm(x)
 
 
