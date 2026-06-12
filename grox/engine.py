@@ -29,7 +29,7 @@ class Engine:
         self._task_queue: Queue[TaskPayload] = self.context["task_queue"]
         self._resp_queue: Queue[TaskResult] = self.context["resp_queue"]
         self._shutdown_event: Event = self.context["shutdown_event"]
-        self._process = None
+        self._process: Process | None = None
 
     def _is_shutdown(self) -> bool:
         try:
@@ -43,7 +43,7 @@ class Engine:
             )
             return True
 
-    async def _init_run(self):
+    async def _init_run(self) -> None:
         await init_proc("engine")
         MediaProcessor.start()
         ASRProcessor.start()
@@ -57,7 +57,7 @@ class Engine:
         Metrics.histogram("engine.task.processing_time").record(end - start)
         return res
 
-    async def _run_task(self, task: TaskPayload):
+    async def _run_task(self, task: TaskPayload) -> None:
         start = time.perf_counter()
         with Metrics.tracer("engine").start_as_current_span("task.root"):
             Logging.set_context(task=task.payload_id)
@@ -101,7 +101,7 @@ class Engine:
             logger.error(f"failed to poll task: {traceback.format_exc()}")
             return None
 
-    async def _run(self, started_event: Event):
+    async def _run(self, started_event: Event) -> None:
         await self._init_run()
         started_event.set()
         while not self._is_shutdown() or not self._task_queue.empty():
@@ -112,11 +112,11 @@ class Engine:
             asyncio.create_task(self._run_task(task))
         logger.warning("engine stopped")
 
-    def run(self, started_event: Event):
+    def run(self, started_event: Event) -> None:
         asyncio.run(self._run(started_event))
         os._exit(0)
 
-    async def start(self):
+    async def start(self) -> None:
         logger.info("Starting Grox engine...")
         started_event = multiprocessing.Event()
         self._process = Process(
@@ -126,7 +126,7 @@ class Engine:
         started_event.wait()
         logger.info("Grox engine started")
 
-    async def stop(self):
+    async def stop(self) -> None:
         logger.warning("Stopping Grox engine...")
         if self._process and self._process.is_alive():
             self._process.join(self.config.graceful_shutdown_timeout)

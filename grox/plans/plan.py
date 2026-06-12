@@ -33,7 +33,7 @@ class Plan(ABC):
         )
         logger.debug(f"Creating execution plan for graph: {self.TASK_DEPENDENCIES}")
         loop = asyncio.get_running_loop()
-        dependencies = {task: loop.create_future() for task in self.deps}
+        dependencies: dict[str, asyncio.Future[TaskResultCategory]] = {task: loop.create_future() for task in self.deps}
         start = time.perf_counter()
         ctx = TaskContext(task)
         try:
@@ -78,8 +78,8 @@ class Plan(ABC):
         return self.REQUIRED_ELIGIBILITY in ctx.eligibilities
 
     async def _execute_task(
-        self, task_name: str, ctx: TaskContext, dependencies: dict[str, asyncio.Future]
-    ):
+        self, task_name: str, ctx: TaskContext, dependencies: dict[str, asyncio.Future[TaskResultCategory]]
+    ) -> None:
         logger.debug(f"Waiting for task to become ready: {task_name}")
         task = self.TASKS[task_name]
         deps = self.TASK_DEPENDENCIES.get(task_name, set())

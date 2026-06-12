@@ -13,7 +13,7 @@ from monitor.metrics import Metrics
 logger = logging.getLogger(__name__)
 
 
-async def init_proc(proc_name: str):
+async def init_proc(proc_name: str) -> None:
     prevent_default()
     Logging.config(grox_config.logging)
     Metrics.init(proc_name, grox_config.metrics)
@@ -22,7 +22,7 @@ async def init_proc(proc_name: str):
     asyncio.create_task(periodic_gc(proc_name))
 
 
-async def periodic_gc(proc_name: str):
+async def periodic_gc(proc_name: str) -> None:
     while True:
         seconds = grox_config.periodic_gc.interval + random.randint(
             0, int(grox_config.periodic_gc.jitter)

@@ -46,7 +46,7 @@ class Dispatcher:
         self._queue_connection_shutdown_event: Event = self.context[
             "queue_connection_shutdown_event"
         ]
-        self._process = None
+        self._process: Process | None = None
 
     def _is_shutdown(self) -> bool:
         try:
@@ -75,10 +75,10 @@ class Dispatcher:
     @retry(
         stop=stop_after_attempt(3), wait=wait_incrementing(start=1, increment=3, max=9)
     )
-    async def _init_run(self):
+    async def _init_run(self) -> None:
         await init_proc("dispatcher")
         self._in_flights: set[str] = set()
-        self._task_generator = self._get_task_generators()
+        self._task_generator: TaskGenerator = self._get_task_generators()
         await self._task_generator.start()
 
     def _get_task_generators(self) -> TaskGenerator:
@@ -248,7 +248,7 @@ class Dispatcher:
             f"Submitted task: {task_payload.payload_id}, queue size: {self._task_queue.qsize()}"
         )
 
-    async def _fill_loop(self):
+    async def _fill_loop(self) -> None:
         logger.info("Starting fill loop")
         while not self._is_shutdown():
             try:
@@ -332,14 +332,14 @@ class Dispatcher:
                 break
         logger.warning("Result loop finished")
 
-    async def _wait_for_queue_connection_shutdown(self):
+    async def _wait_for_queue_connection_shutdown(self) -> None:
         while not self._is_queue_connection_shutdown():
             await asyncio.sleep(1)
         logger.warning("Shutdowning task generators")
         await self._task_generator.stop()
         logger.warning("Task generators stopped")
 
-    async def _run(self, started_event: Event):
+    async def _run(self, started_event: Event) -> None:
         await self._init_run()
         started_event.set()
         await asyncio.gather(
@@ -348,10 +348,10 @@ class Dispatcher:
             self._wait_for_queue_connection_shutdown(),
         )
 
-    def run(self, started_event: Event):
+    def run(self, started_event: Event) -> None:
         asyncio.run(self._run(started_event))
 
-    async def start(self):
+    async def start(self) -> None:
         logger.info("Starting Grox dispatcher...")
         started_event = multiprocessing.Event()
         self._process = Process(
@@ -361,7 +361,7 @@ class Dispatcher:
         started_event.wait()
         logger.info("Grox dispatcher started")
 
-    async def stop(self):
+    async def stop(self) -> None:
         logger.warning("Stopping Grox dispatcher...")
         if self._process and self._process.is_alive():
             self._process.join(self.config.graceful_shutdown_timeout)

@@ -15,10 +15,10 @@ from grox.schedules.context import (
 )
 
 logger = logging.getLogger(__name__)
-shutdown = asyncio.Event()
+shutdown: asyncio.Event = asyncio.Event()
 
 
-async def serve():
+async def serve() -> None:
     await init_proc("main")
     logger.info(f"Starting grox server...")
     context = new_context()
