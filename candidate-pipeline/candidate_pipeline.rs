@@ -1,3 +1,33 @@
+//! # Candidate Pipeline Trait
+//!
+//! This module defines the core abstractions for the X recommendation pipeline:
+//! [`CandidatePipeline`], [`PipelineQuery`], [`PipelineCandidate`],
+//! [`PipelineResult`], and [`PipelineStage`].
+//!
+//! ## Execution model
+//!
+//! Calling [`CandidatePipeline::execute`] drives the following stages in order:
+//!
+//! 1. **Query hydration** – all [`crate::query_hydrator::QueryHydrator`]s run in
+//!    parallel and their results are merged into the query.
+//! 2. **Dependent query hydration** – same as above but runs *after* the initial
+//!    hydration so hydrators can depend on previously populated query fields.
+//! 3. **Candidate sourcing** – all enabled [`crate::source::Source`]s run in
+//!    parallel; their candidate lists are concatenated.
+//! 4. **Candidate hydration** – all enabled [`crate::hydrator::Hydrator`]s run
+//!    in parallel and update candidate fields in-place.
+//! 5. **Filtering** – enabled [`crate::filter::Filter`]s run sequentially,
+//!    each partitioning candidates into *kept* and *removed*.
+//! 6. **Scoring** – enabled [`crate::scorer::Scorer`]s run sequentially,
+//!    updating candidate score fields.
+//! 7. **Selection** – the single configured [`crate::selector::Selector`] sorts
+//!    and truncates candidates.
+//! 8. **Post-selection hydration** – hydrators that only need to run on final
+//!    candidates (e.g. fetching display metadata).
+//! 9. **Post-selection filtering** – safety filters applied after selection.
+//! 10. **Side effects** – fire-and-forget async tasks (logging, impression
+//!     recording, etc.) spawned in a background Tokio task.
+
 use crate::filter::Filter;
 use crate::hydrator::Hydrator;
 use crate::query_hydrator::QueryHydrator;
@@ -18,35 +48,63 @@ use xai_stats_receiver::{HistogramBuckets, global_stats_receiver};
 const FINAL_RESULT_SIZE_SCOPE: [(&str, &str); 1] = [("requests", "result_size")];
 const FINAL_RESULT_EMPTY_SCOPE: [(&str, &str); 1] = [("requests", "result_empty")];
 
+/// Identifies which stage of the pipeline a component belongs to.
+///
+/// Used in [`PipelineComponents`] for introspection, tracing, and debug
+/// endpoints.
 #[derive(Copy, Clone, Debug)]
 pub enum PipelineStage {
+    /// Initial query hydration (runs before dependent hydrators).
     QueryHydrator,
+    /// Dependent query hydration (runs after initial query hydration).
     DependentQueryHydrator,
+    /// Candidate retrieval from one or more data sources.
     Source,
+    /// Candidate field hydration (runs before filtering and scoring).
     Hydrator,
+    /// Post-selection candidate hydration (runs on final candidates only).
     PostSelectionHydrator,
+    /// Pre-scoring candidate filtering.
     Filter,
+    /// Post-selection candidate filtering (safety/policy filters).
     PostSelectionFilter,
+    /// Candidate scoring.
     Scorer,
+    /// Candidate sorting and truncation.
     Selector,
+    /// Fire-and-forget post-pipeline side effects.
     SideEffect,
 }
 
+/// A snapshot of which components are registered for a single pipeline stage.
 pub struct PipelineComponents {
+    /// The pipeline stage these components belong to.
     pub stage: PipelineStage,
+    /// Short names of the components registered for this stage, in registration order.
     pub components: Vec<String>,
 }
 
+/// The output of a successful pipeline execution.
+///
+/// Preserves intermediate candidate lists for debug endpoints and offline
+/// analysis; only `selected_candidates` is used for the final response.
 pub struct PipelineResult<Q, C> {
+    /// All candidates returned by sources and hydrators before filtering.
     pub retrieved_candidates: Vec<C>,
+    /// Candidates that were removed by filters (pre- and post-selection combined).
     pub filtered_candidates: Vec<C>,
+    /// Final ordered candidates after selection and post-selection stages.
+    /// These are the candidates that appear in the response.
     pub selected_candidates: Vec<C>,
+    /// The hydrated query used during this pipeline execution.
     pub query: Arc<Q>,
 }
 
 impl<Q: Default, C> PipelineResult<Q, C> {
-    /// Create an empty result with a default query. Useful for short-circuiting
-    /// requests (e.g. test users) without running the pipeline.
+    /// Create an empty result with a default query.
+    ///
+    /// Useful for short-circuiting requests (e.g. test users, blocked users)
+    /// without running the full pipeline.
     pub fn empty() -> Self {
         Self {
             retrieved_candidates: vec![],
@@ -56,35 +114,99 @@ impl<Q: Default, C> PipelineResult<Q, C> {
         }
     }
 }
+
+/// Marker trait for types that can serve as pipeline query objects.
+///
+/// Implementors must be `Clone + Send + Sync + 'static` and provide access
+/// to the evaluated feature-switch [`Params`] and an optional [`Decider`]
+/// handle for runtime experiment bucketing.
+///
+/// [`Params`]: xai_feature_switches::Params
+/// [`Decider`]: xai_decider::Decider
 pub trait PipelineQuery: Clone + Send + Sync + 'static {
+    /// Returns the evaluated feature-switch parameters for this request.
     fn params(&self) -> &xai_feature_switches::Params;
+    /// Returns the optional experiment decider handle for this request.
     fn decider(&self) -> Option<&xai_decider::Decider>;
 }
 
+/// Marker trait for types that can serve as pipeline candidate objects.
+///
+/// Automatically implemented for all `Clone + Send + Sync + 'static` types.
 pub trait PipelineCandidate: Clone + Send + Sync + 'static {}
 impl<T> PipelineCandidate for T where T: Clone + Send + Sync + 'static {}
 
+/// The central orchestration trait for the X recommendation pipeline.
+///
+/// Concrete pipelines implement this trait by returning slices of boxed
+/// component trait objects from the accessor methods.  The default `execute`
+/// method drives all stages in the correct order.
+///
+/// # Invariants
+///
+/// - Every hydrator and scorer must return a vector with the *same length* as
+///   its input.  Violations are detected at runtime: the offending component is
+///   skipped and a warning is logged.
+/// - Candidates must not be dropped inside a hydrator or scorer — use a filter
+///   stage for that.
+/// - `result_size()` determines the maximum number of candidates in the final
+///   response; excess candidates are moved to `non_selected_candidates` and
+///   passed to side effects.
 #[async_trait]
 pub trait CandidatePipeline<Q, C>: Send + Sync
 where
     Q: PipelineQuery,
     C: PipelineCandidate,
 {
+    /// Returns the initial query hydrators for this pipeline.
     fn query_hydrators(&self) -> &[Box<dyn QueryHydrator<Q>>];
+
+    /// Returns query hydrators that run *after* the initial hydration phase.
+    ///
+    /// Override when a hydrator needs fields populated by an earlier hydrator.
+    /// Default: empty slice.
     fn dependent_query_hydrators(&self) -> &[Box<dyn QueryHydrator<Q>>] {
         &[]
     }
+
+    /// Returns the candidate sources for this pipeline.
     fn sources(&self) -> &[Box<dyn Source<Q, C>>];
+
+    /// Returns the pre-scoring candidate hydrators for this pipeline.
     fn hydrators(&self) -> &[Box<dyn Hydrator<Q, C>>];
+
+    /// Returns the pre-scoring candidate filters for this pipeline.
     fn filters(&self) -> &[Box<dyn Filter<Q, C>>];
+
+    /// Returns the candidate scorers for this pipeline.
     fn scorers(&self) -> &[Box<dyn Scorer<Q, C>>];
+
+    /// Returns the single selector that sorts and truncates candidates.
     fn selector(&self) -> &dyn Selector<Q, C>;
+
+    /// Returns post-selection hydrators (run on final candidates only).
     fn post_selection_hydrators(&self) -> &[Box<dyn Hydrator<Q, C>>];
+
+    /// Returns post-selection filters (e.g. policy / safety filters).
     fn post_selection_filters(&self) -> &[Box<dyn Filter<Q, C>>];
+
+    /// Returns the side effects to run after the pipeline completes.
+    ///
+    /// Side effects are spawned in a background Tokio task and do not affect
+    /// the pipeline result or its latency.
     fn side_effects(&self) -> Arc<Vec<Box<dyn SideEffect<Q, C>>>>;
+
+    /// Maximum number of candidates to include in the final response.
     fn result_size(&self) -> usize;
+
+    /// Optional post-processing hook called on `final_candidates` before they
+    /// are returned.  Default is a no-op.
     fn finalize(&self, _query: &Q, _candidates: &mut Vec<C>) {}
 
+    /// Execute all pipeline stages in order and return a [`PipelineResult`].
+    ///
+    /// This is the main entry point for running a pipeline.  All stages are
+    /// instrumented with tracing spans and latency stats.
     #[xai_stats_macro::receive_stats(latency=Bucket500To2500)]
     async fn execute(&self, query: Q) -> PipelineResult<Q, C> {
         let hydrated_query = self.hydrate_query(query).await;
@@ -137,6 +259,8 @@ where
     }
 
     /// Return all configured components grouped by stage.
+    ///
+    /// Used by debug endpoints to expose the pipeline's component graph.
     fn components(&self) -> Vec<PipelineComponents> {
         fn stage<T: ?Sized>(
             stage: PipelineStage,
@@ -187,6 +311,7 @@ where
         ]
     }
 
+    /// Returns the short type name of this pipeline (e.g. `ForYouCandidatePipeline`).
     fn name(&self) -> &'static str {
         util::short_type_name(type_name_of_val(self))
     }
@@ -194,6 +319,11 @@ where
     // -------------------------- Pipeline Execution --------------------------
 
     /// Run all query hydrators in parallel and merge results into the query.
+    ///
+    /// Disabled hydrators (those returning `false` from `enable`) are skipped.
+    /// Each enabled hydrator receives the *original* (pre-hydration) query so
+    /// that hydrators cannot accidentally depend on each other's output within
+    /// the same stage — use `dependent_query_hydrators` for that.
     #[tracing::instrument(skip_all, name = "query_hydrators", fields(
         total_count = Empty,
         enabled_count = Empty,
@@ -219,8 +349,10 @@ where
 
     /// Run dependent query hydrators in parallel and merge results into the query.
     ///
-    /// This stage runs **after** [`hydrate_query`], so the incoming query
-    /// already has all initial features populated.
+    /// This stage runs **after** `hydrate_query`, so the incoming query
+    /// already has all initial features populated.  Use this stage when a
+    /// hydrator needs a field set by an earlier hydrator (e.g. follower graph
+    /// hydration that requires the user's subscription tier).
     #[tracing::instrument(skip_all, name = "dependent_query_hydrators", fields(
         total_count = Empty,
         enabled_count = Empty,
@@ -248,6 +380,11 @@ where
     }
 
     /// Run all candidate sources in parallel and collect results.
+    ///
+    /// Each source runs concurrently.  If a source returns `Err`, its
+    /// candidates are silently dropped (the error is logged by the source
+    /// itself).  The final list is the concatenation of all successful source
+    /// results in registration order.
     #[tracing::instrument(skip_all, name = "sources", fields(
         total_count = Empty,
         enabled_count = Empty,
@@ -272,6 +409,10 @@ where
     }
 
     /// Run all candidate hydrators in parallel and merge results into candidates.
+    ///
+    /// Each hydrator receives a shared reference to the full candidate list and
+    /// returns a new list of the same length with its owned fields populated.
+    /// Hydrators that return the wrong number of candidates are skipped.
     #[tracing::instrument(skip_all, name = "hydrators", fields(
         total_count = Empty,
         enabled_count = Empty,
@@ -283,6 +424,10 @@ where
     }
 
     /// Run post-selection candidate hydrators in parallel and merge results into candidates.
+    ///
+    /// Identical to `hydrate` but operates on the *selected* candidate list
+    /// (after scoring and selection).  Use for expensive hydration that should
+    /// only run on candidates that will appear in the response.
     #[tracing::instrument(skip_all, name = "post_selection_hydrators", fields(
         total_count = Empty,
         enabled_count = Empty,
@@ -299,6 +444,9 @@ where
     }
 
     /// Shared helper to hydrate with a provided hydrator list.
+    ///
+    /// All enabled hydrators run concurrently.  Their results are merged back
+    /// into the candidate list via `Hydrator::update_all`.
     async fn run_hydrators(
         &self,
         query: &Q,
@@ -319,6 +467,10 @@ where
     }
 
     /// Run all filters sequentially. Each filter partitions candidates into kept and removed.
+    ///
+    /// Filters see the output of all preceding filters in the list (i.e. only
+    /// candidates that passed earlier filters are visible).  Removed candidates
+    /// accumulate in `filtered_candidates` in the [`PipelineResult`].
     #[tracing::instrument(skip_all, name = "filters", fields(
         total_count = Empty,
         enabled_count = Empty,
@@ -333,6 +485,10 @@ where
     }
 
     /// Run post-scoring filters sequentially on already-scored candidates.
+    ///
+    /// Semantics are identical to `filter` but these run after selection, on
+    /// the final candidate list.  Suitable for policy / safety filters that
+    /// must see the final ranking.
     #[tracing::instrument(skip_all, name = "post_selection_filters", fields(
         total_count = Empty,
         enabled_count = Empty,
@@ -351,7 +507,10 @@ where
         )
     }
 
-    // Shared helper to run filters sequentially from a provided filter list.
+    /// Shared helper to run filters sequentially from a provided filter list.
+    ///
+    /// Returns `(kept, removed)`.  Per-filter removal counts are logged via
+    /// [`log_filters`].
     fn run_filters(
         &self,
         query: &Q,
@@ -386,6 +545,11 @@ where
     }
 
     /// Run all scorers sequentially and apply their results to candidates.
+    ///
+    /// Each scorer receives the *current* candidate list (with scores from
+    /// previous scorers already applied) and returns an updated list of the
+    /// same length.  The scorer is responsible for populating its own score
+    /// fields via `Scorer::update_all`.
     #[tracing::instrument(skip_all, name = "scorers", fields(
         total_count = Empty,
         enabled_count = Empty,
@@ -403,7 +567,10 @@ where
         candidates
     }
 
-    /// Select (sort/truncate) candidates using the configured selector
+    /// Sort and truncate candidates using the configured selector.
+    ///
+    /// If the selector is disabled for this query, all candidates are treated
+    /// as selected and `non_selected` is empty.
     fn select(&self, query: &Q, candidates: Vec<C>) -> SelectResult<C> {
         if self.selector().enable(query) {
             self.selector().run(query, candidates)
@@ -415,7 +582,11 @@ where
         }
     }
 
-    // Run all side effects in parallel
+    /// Spawn all side effects in a background Tokio task.
+    ///
+    /// Side effects run after the pipeline result has been assembled and do not
+    /// block the response.  They receive both selected and non-selected
+    /// candidates so they can log impressions, update engagement models, etc.
     fn run_side_effects(&self, input: Arc<SideEffectInput<Q, C>>) {
         let side_effects = self.side_effects();
         tokio::spawn(async move {
@@ -429,9 +600,10 @@ where
 
     // -------------------------- Helpers --------------------------
 
-    /// Iterate components, applying `is_enabled` to each, and record
-    /// `total_count`, `enabled_count`, and (if any are disabled) the
-    /// comma-joined names of disabled components on the current tracing span.
+    /// Record enabled/disabled component counts on the current tracing span.
+    ///
+    /// Sets `total_count`, `enabled_count`, and (when any are disabled) the
+    /// comma-joined names of disabled components on the active span.
     fn record_enabled_components<'a, T: 'a>(
         items: impl Iterator<Item = &'a T>,
         is_enabled: impl Fn(&T) -> bool,
