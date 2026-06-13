@@ -24,7 +24,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 
-from grok import TrainingState
+from grok_transformer import TrainingState
 from recsys_retrieval_model import PhoenixRetrievalModelConfig
 from recsys_retrieval_model import RetrievalOutput as ModelRetrievalOutput
 
