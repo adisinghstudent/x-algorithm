@@ -1,0 +1,228 @@
+name: Issue Auto-Labeler
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+jobs:
+  label-and-guide:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Detect component and apply label + guidance
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { issue } = context.payload;
+            const title = (issue.title || '').toLowerCase();
+            const body  = (issue.body  || '').toLowerCase();
+            const text  = title + ' ' + body;
+
+            // ---------------------------------------------------------------
+            // Component definitions: keywords → label + guidance comment
+            // ---------------------------------------------------------------
+            const components = [
+              {
+                label: 'component: phoenix',
+                color: 'e11d48',
+                description: 'Ranking / retrieval model (Grok-based transformer)',
+                keywords: [
+                  'phoenix', 'ranker', 'ranking', 'retrieval', 'grok', 'transformer',
+                  'recsys', 'run_pipeline', 'run_ranker', 'run_retrieval',
+                  'embedding', 'attention head', 'recsys_model', 'recsys_retrieval',
+                  'artifacts', 'checkpoint', 'inference',
+                ],
+                guide: [
+                  '👋 This looks like a **Phoenix** issue (ranking / retrieval model).',
+                  '',
+                  'Before diving in, please check these resources:',
+                  '- **Overview & setup**: [`phoenix/README.md`](../blob/main/phoenix/README.md)',
+                  '- **End-to-end pipeline**: [`phoenix/run_pipeline.py`](../blob/main/phoenix/run_pipeline.py) — single entry point for retrieval → ranking',
+                  '- **Model definitions**: [`phoenix/recsys_model.py`](../blob/main/phoenix/recsys_model.py) and [`phoenix/recsys_retrieval_model.py`](../blob/main/phoenix/recsys_retrieval_model.py)',
+                  '- **Tests**: run `uv run pytest` from the `phoenix/` directory',
+                  '',
+                  'If you\'re reporting a model bug, please include the checkpoint name, input shape, and the full stack trace.',
+                ].join('\n'),
+              },
+              {
+                label: 'component: home-mixer',
+                color: '7c3aed',
+                description: 'Feed assembly, hydration, ads blending, and scoring',
+                keywords: [
+                  'home-mixer', 'home mixer', 'homemixer', 'feed assembly', 'hydrat',
+                  'scorer', 'selector', 'filter', 'for_you_server', 'scored_posts',
+                  'ads blend', 'ad inject', 'brand safety', 'query hydrat',
+                  'candidate hydrat', 'impression bloom', 'starter pack',
+                  'mutual follow', 'served history',
+                ],
+                guide: [
+                  '👋 This looks like a **Home Mixer** issue (feed assembly, hydration, ads, scoring).',
+                  '',
+                  'Relevant entry points:',
+                  '- **Main server**: [`home-mixer/main.rs`](../blob/main/home-mixer/main.rs)',
+                  '- **Candidate hydrators**: [`home-mixer/candidate_hydrators/`](../blob/main/home-mixer/candidate_hydrators)',
+                  '- **Query hydrators**: [`home-mixer/query_hydrators/`](../blob/main/home-mixer/query_hydrators)',
+                  '- **Ads blending**: [`home-mixer/ads/`](../blob/main/home-mixer/ads)',
+                  '- **Filters**: [`home-mixer/filters/`](../blob/main/home-mixer/filters)',
+                  '',
+                  'If you\'re reporting a hydration or scoring bug, please include the relevant hydrator/scorer name and a minimal reproduction payload.',
+                ].join('\n'),
+              },
+              {
+                label: 'component: grox',
+                color: '0891b2',
+                description: 'Content understanding: classifiers, embedders, spam detection',
+                keywords: [
+                  'grox', 'classifier', 'classification', 'embedder', 'embedding',
+                  'spam', 'ptos', 'policy enforcement', 'content understanding',
+                  'post category', 'task payload', 'plan master', 'dispatcher',
+                  'engine', 'schedules', 'summarizer',
+                ],
+                guide: [
+                  '👋 This looks like a **Grox** issue (content understanding: classifiers, embedders, spam detection).',
+                  '',
+                  'Relevant entry points:',
+                  '- **Main entry**: [`grox/main.py`](../blob/main/grox/main.py)',
+                  '- **Task engine**: [`grox/engine.py`](../blob/main/grox/engine.py)',
+                  '- **Classifiers**: [`grox/classifiers/`](../blob/main/grox/classifiers)',
+                  '- **Embedder**: [`grox/embedder/`](../blob/main/grox/embedder)',
+                  '- **Plans**: [`grox/plans/`](../blob/main/grox/plans)',
+                  '',
+                  'If you\'re reporting a classification accuracy issue, please include the post text, expected label, and actual label.',
+                  'For pipeline/task bugs, include the `TaskPayload` fields and full traceback.',
+                ].join('\n'),
+              },
+              {
+                label: 'component: candidate-pipeline',
+                color: 'ca8a04',
+                description: 'Candidate sourcing, filtering, and hydration pipeline',
+                keywords: [
+                  'candidate', 'candidate-pipeline', 'candidate_pipeline',
+                  'candidate pipeline', 'sourcing', 'source', 'filter',
+                  'hydrator', 'query_hydrator', 'scorer', 'selector',
+                  'side_effect', 'util',
+                ],
+                guide: [
+                  '👋 This looks like a **Candidate Pipeline** issue (candidate sourcing, filtering, hydration).',
+                  '',
+                  'Relevant files:',
+                  '- **Pipeline entry**: [`candidate-pipeline/candidate_pipeline.rs`](../blob/main/candidate-pipeline/candidate_pipeline.rs)',
+                  '- **Sources**: [`candidate-pipeline/source.rs`](../blob/main/candidate-pipeline/source.rs)',
+                  '- **Filters**: [`candidate-pipeline/filter.rs`](../blob/main/candidate-pipeline/filter.rs)',
+                  '- **Hydrators**: [`candidate-pipeline/hydrator.rs`](../blob/main/candidate-pipeline/hydrator.rs)',
+                  '',
+                  'Please include which candidate source is affected and a description of the unexpected candidates (or missing candidates) you\'re seeing.',
+                ].join('\n'),
+              },
+              {
+                label: 'component: thunder',
+                color: '16a34a',
+                description: 'In-network post retrieval from Kafka / followed accounts',
+                keywords: [
+                  'thunder', 'in-network', 'in network', 'kafka', 'follow',
+                  'timeline', 'deserializ', 'thunder_service', 'kafka_utils',
+                  'posts',
+                ],
+                guide: [
+                  '👋 This looks like a **Thunder** issue (in-network post retrieval, Kafka consumer).',
+                  '',
+                  'Relevant entry points:',
+                  '- **Service**: [`thunder/thunder_service.rs`](../blob/main/thunder/thunder_service.rs)',
+                  '- **Kafka utilities**: [`thunder/kafka_utils.rs`](../blob/main/thunder/kafka_utils.rs)',
+                  '- **Post deserializer**: [`thunder/deserializer.rs`](../blob/main/thunder/deserializer.rs)',
+                  '',
+                  'If you\'re reporting a missing-post or ordering bug, please include the account ID (anonymised), approximate timeline window, and whether the issue is reproducible in a specific region.',
+                ].join('\n'),
+              },
+            ];
+
+            // ---------------------------------------------------------------
+            // Ensure all labels exist in the repo
+            // ---------------------------------------------------------------
+            const existingLabels = await github.paginate(
+              github.rest.issues.listLabelsForRepo,
+              { owner: context.repo.owner, repo: context.repo.repo }
+            );
+            const existingNames = new Set(existingLabels.map(l => l.name));
+
+            for (const c of components) {
+              if (!existingNames.has(c.label)) {
+                await github.rest.issues.createLabel({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  name: c.label,
+                  color: c.color,
+                  description: c.description,
+                });
+                console.log(`Created label: ${c.label}`);
+              }
+            }
+
+            // ---------------------------------------------------------------
+            // Match components
+            // ---------------------------------------------------------------
+            const matched = components.filter(c =>
+              c.keywords.some(kw => text.includes(kw))
+            );
+
+            if (matched.length === 0) {
+              console.log('No component keywords matched; skipping.');
+              return;
+            }
+
+            // Apply labels
+            await github.rest.issues.addLabels({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              labels: matched.map(c => c.label),
+            });
+            console.log(`Applied labels: ${matched.map(c => c.label).join(', ')}`);
+
+            // ---------------------------------------------------------------
+            // Post guidance comment (only once: skip if already commented)
+            // ---------------------------------------------------------------
+            const comments = await github.paginate(
+              github.rest.issues.listComments,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+              }
+            );
+
+            const BOT_MARKER = '<!-- ara-issue-labeler -->';
+            const alreadyCommented = comments.some(c => c.body && c.body.includes(BOT_MARKER));
+            if (alreadyCommented) {
+              console.log('Guidance comment already posted; skipping.');
+              return;
+            }
+
+            const guideLines = [
+              BOT_MARKER,
+              '## 🏷️ Component auto-label',
+              '',
+              `This issue was automatically tagged: **${matched.map(c => c.label).join(', ')}**`,
+              '',
+            ];
+
+            for (const c of matched) {
+              guideLines.push('---');
+              guideLines.push('');
+              guideLines.push(c.guide);
+              guideLines.push('');
+            }
+
+            guideLines.push('---');
+            guideLines.push('');
+            guideLines.push('_If the label is wrong, remove it and a maintainer will re-triage. Thank you for contributing!_ 🙏');
+
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: issue.number,
+              body: guideLines.join('\n'),
+            });
+            console.log('Posted guidance comment.');
