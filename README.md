@@ -19,6 +19,7 @@ This repository contains the core recommendation system powering the "For You" f
   - [Scoring and Ranking](#scoring-and-ranking)
   - [Filtering](#filtering)
 - [Key Design Decisions](#key-design-decisions)
+- [Open-Source vs. Production](#open-source-vs-production)
 - [License](#license)
 
 ---
@@ -338,6 +339,12 @@ The `candidate-pipeline` crate provides a flexible framework for building recomm
 - Separation of pipeline execution and monitoring from business logic
 - Parallel execution of independent stages and graceful error handling
 - Easy addition of new sources, hydrations, filters, and scorers
+
+---
+
+## Open-Source vs. Production
+
+For a detailed comparison of this release against the production X For You feed — covering model size, corpus scale, component completeness, performance, and explicit simplifications — see [OPEN_SOURCE_VS_PRODUCTION.md](OPEN_SOURCE_VS_PRODUCTION.md).
 
 ---
 
