@@ -19,6 +19,7 @@ This repository contains the core recommendation system powering the "For You" f
   - [Scoring and Ranking](#scoring-and-ranking)
   - [Filtering](#filtering)
 - [Key Design Decisions](#key-design-decisions)
+- [Open-Source vs. Production](OPEN_SOURCE_VS_PRODUCTION.md)
 - [License](#license)
 
 ---
