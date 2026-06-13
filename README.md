@@ -20,6 +20,7 @@ This repository contains the core recommendation system powering the "For You" f
   - [Filtering](#filtering)
 - [Key Design Decisions](#key-design-decisions)
 - [License](#license)
+- [Open-Source vs. Production](OPEN_SOURCE_VS_PRODUCTION.md)
 
 ---
 
