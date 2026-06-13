@@ -1,0 +1,208 @@
+name: Issue Triage — Label & Guide
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Detect component and apply label + guidance comment
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const issue  = context.payload.issue;
+            const text   = `${issue.title} ${issue.body || ''}`.toLowerCase();
+
+            // ── Component detection ────────────────────────────────────────
+            // Each entry: [label, keywords[], guidance string]
+            const components = [
+              {
+                label: 'component: phoenix',
+                keywords: [
+                  'phoenix', 'ranker', 'ranking', 'recsys', 'transformer',
+                  'grok', 'embedding', 'retrieval model', 'run_pipeline',
+                  'run_ranker', 'run_retrieval', 'recsys_model',
+                ],
+                guidance: [
+                  '**Phoenix** handles ranking and retrieval using a Grok-based transformer.',
+                  '',
+                  'Useful entry points:',
+                  '- `phoenix/run_pipeline.py` — end-to-end retrieval → ranking (start here)',
+                  '- `phoenix/run_ranker.py` — ranking only',
+                  '- `phoenix/run_retrieval.py` — retrieval only',
+                  '- `phoenix/README.md` — architecture overview and usage instructions',
+                  '',
+                  'Pre-trained mini-model artifacts (256-dim, 4 heads, 2 layers) are',
+                  'distributed via Git LFS and enable out-of-the-box inference.',
+                ].join('\n'),
+              },
+              {
+                label: 'component: home-mixer',
+                keywords: [
+                  'home-mixer', 'home mixer', 'feed assembly', 'feed blend',
+                  'ad injection', 'ads blending', 'brand safety', 'query hydrator',
+                  'candidate hydrator', 'for_you_server', 'scored_posts',
+                  'impression bloom', 'starter pack', 'followed topic',
+                ],
+                guidance: [
+                  '**Home Mixer** assembles the final For You feed: it hydrates queries,',
+                  'blends candidates from Thunder and Phoenix, injects ads, and applies',
+                  'brand-safety and content filters.',
+                  '',
+                  'Useful entry points:',
+                  '- `home-mixer/for_you_server.rs` — top-level feed-serving RPC handler',
+                  '- `home-mixer/sources/` — candidate source integrations',
+                  '- `home-mixer/candidate_hydrators/` — per-candidate enrichment',
+                  '- `home-mixer/query_hydrators/` — user-context hydration',
+                  '- `home-mixer/ads/` — ad blending and brand-safety logic',
+                  '',
+                  'The service is written in Rust; build with `cargo build` inside `home-mixer/`.',
+                ].join('\n'),
+              },
+              {
+                label: 'component: grox',
+                keywords: [
+                  'grox', 'content understanding', 'spam detection', 'ptos',
+                  'policy enforcement', 'post category', 'classifier', 'embedder',
+                  'task engine', 'dispatcher', 'plans', 'schedules',
+                ],
+                guidance: [
+                  '**Grox** provides the content-understanding pipeline: spam detection,',
+                  'post-category classification, PTOS policy enforcement, and embedding.',
+                  '',
+                  'Useful entry points:',
+                  '- `grox/main.py` — service entry point',
+                  '- `grox/engine.py` — task-execution engine',
+                  '- `grox/dispatcher.py` — routes tasks to plans',
+                  '- `grox/classifiers/` — individual classifier implementations',
+                  '- `grox/embedder/` — text embedding modules',
+                  '- `grox/plans/` — task plan definitions',
+                  '',
+                  'Grox depends on generated data-type packages (`grox.data_loaders.data_types`)',
+                  'that are produced at build time; import errors for those paths are expected',
+                  'in a fresh checkout.',
+                ].join('\n'),
+              },
+              {
+                label: 'component: candidate-pipeline',
+                keywords: [
+                  'candidate', 'candidate pipeline', 'candidate_pipeline',
+                  'hydrator', 'filter', 'scorer', 'selector', 'source',
+                  'side effect', 'query hydrator', 'candidate source',
+                  'out-of-network', 'in-network',
+                ],
+                guidance: [
+                  '**Candidate Pipeline** defines the abstract traits for filtering, scoring,',
+                  'selecting, and hydrating feed candidates (both in-network and out-of-network).',
+                  '',
+                  'Useful entry points:',
+                  '- `candidate-pipeline/candidate_pipeline.rs` — pipeline orchestration',
+                  '- `candidate-pipeline/source.rs` — candidate source trait',
+                  '- `candidate-pipeline/scorer.rs` — scoring trait',
+                  '- `candidate-pipeline/filter.rs` — filtering trait',
+                  '- `candidate-pipeline/hydrator.rs` — hydration trait',
+                  '- `candidate-pipeline/selector.rs` — selection trait',
+                  '',
+                  'Implementations live in `home-mixer/candidate_hydrators/`,',
+                  '`home-mixer/filters/`, and `home-mixer/scorers/`.',
+                ].join('\n'),
+              },
+              {
+                label: 'component: thunder',
+                keywords: [
+                  'thunder', 'in-network', 'follow graph', 'followed accounts',
+                  'thunder_service', 'kafka', 'posts', 'deserializer',
+                ],
+                guidance: [
+                  '**Thunder** retrieves in-network candidates — posts from accounts you follow.',
+                  '',
+                  'Useful entry points:',
+                  '- `thunder/thunder_service.rs` — main service entry point',
+                  '- `thunder/main.rs` — binary entry point',
+                  '- `thunder/kafka/` — Kafka consumer for the post firehose',
+                  '- `thunder/posts/` — post data models',
+                  '',
+                  'Thunder is written in Rust; build with `cargo build` inside `thunder/`.',
+                  'It feeds directly into Home Mixer alongside Phoenix retrieval results.',
+                ].join('\n'),
+              },
+            ];
+
+            // ── Match components ───────────────────────────────────────────
+            const matched = components.filter(c =>
+              c.keywords.some(kw => text.includes(kw))
+            );
+
+            if (matched.length === 0) return; // nothing to do
+
+            // ── Apply labels (create if missing) ──────────────────────────
+            const owner = context.repo.owner;
+            const repo  = context.repo.repo;
+            const issueNumber = issue.number;
+
+            // Fetch existing labels on the repo so we can create missing ones
+            const existingLabels = await github.paginate(
+              github.rest.issues.listLabelsForRepo,
+              { owner, repo, per_page: 100 }
+            );
+            const existingNames = new Set(existingLabels.map(l => l.name));
+
+            // Label colors per component
+            const labelMeta = {
+              'component: phoenix':            { color: '0075ca', description: 'Ranking & retrieval transformer' },
+              'component: home-mixer':         { color: 'e4e669', description: 'Feed assembly, hydration & ads' },
+              'component: grox':               { color: 'd93f0b', description: 'Content understanding pipeline' },
+              'component: candidate-pipeline': { color: '0e8a16', description: 'Candidate pipeline traits & glue' },
+              'component: thunder':            { color: '5319e7', description: 'In-network candidate retrieval' },
+            };
+
+            for (const c of matched) {
+              if (!existingNames.has(c.label)) {
+                const meta = labelMeta[c.label] || { color: 'cccccc', description: '' };
+                await github.rest.issues.createLabel({
+                  owner, repo,
+                  name: c.label,
+                  color: meta.color,
+                  description: meta.description,
+                });
+              }
+            }
+
+            // Add labels to the issue (idempotent — GitHub deduplicates)
+            await github.rest.issues.addLabels({
+              owner, repo,
+              issue_number: issueNumber,
+              labels: matched.map(c => c.label),
+            });
+
+            // ── Post guidance comment ──────────────────────────────────────
+            // Build a single comment covering all matched components
+            const sections = matched.map(c => {
+              const title = c.label.replace('component: ', '').toUpperCase();
+              return `### ${title}\n\n${c.guidance}`;
+            });
+
+            const header = matched.length === 1
+              ? `👋 Thanks for opening this issue! It looks like it relates to the **${matched[0].label.replace('component: ', '')}** component.`
+              : `👋 Thanks for opening this issue! It looks like it touches **${matched.length} components**.`;
+
+            const body = [
+              header,
+              '',
+              ...sections,
+              '',
+              '---',
+              '_This comment was posted automatically by the issue-triage workflow._',
+            ].join('\n');
+
+            await github.rest.issues.createComment({
+              owner, repo,
+              issue_number: issueNumber,
+              body,
+            });
