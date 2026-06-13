@@ -1,0 +1,23 @@
+# phoenix/.venv/
+.venv/
+venv/
+env/
+.env/
+
+# Test caches
+.pytest_cache/
+__pycache__/
+.mypy_cache/
+.ruff_cache/
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+
+# Node
+node_modules/
+
+# IDE
+.idea/
+.vscode/
