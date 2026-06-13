@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  com.ara.wiki-sync.plist — launchd job to keep x-algorithm wiki in sync.
+
+  Install:
+    cp /path/to/x-algorithm/.ara/com.ara.wiki-sync.plist ~/Library/LaunchAgents/
+    launchctl load ~/Library/LaunchAgents/com.ara.wiki-sync.plist
+
+  Uninstall:
+    launchctl unload ~/Library/LaunchAgents/com.ara.wiki-sync.plist
+    rm ~/Library/LaunchAgents/com.ara.wiki-sync.plist
+
+  Schedule: runs every day at 09:00 local time.
+  It also runs once immediately when loaded (RunAtLoad = true).
+
+  Logs:
+    stdout → ~/Library/Logs/ara-wiki-sync.log
+    stderr → ~/Library/Logs/ara-wiki-sync.err.log
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.ara.wiki-sync</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <!-- Use the system python3; adjust if you use a venv -->
+        <string>/usr/bin/python3</string>
+        <string>/Users/adi/Code/x-algorithm/.ara/sync-wiki.py</string>
+        <string>--repo-root</string>
+        <string>/Users/adi/Code/x-algorithm</string>
+        <string>--notify</string>
+        <string>--auto-commit</string>
+    </array>
+
+    <!-- Run at 09:00 every day -->
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>9</integer>
+        <key>Minute</key>
+        <integer>0</integer>
+    </dict>
+
+    <!-- Also run immediately when launchctl loads this plist -->
+    <key>RunAtLoad</key>
+    <true/>
+
+    <!-- Restart automatically if the job exits with a failure -->
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+
+    <key>StandardOutPath</key>
+    <string>/Users/adi/Library/Logs/ara-wiki-sync.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/Users/adi/Library/Logs/ara-wiki-sync.err.log</string>
+
+    <!-- Throttle: don't restart more often than every 300 seconds -->
+    <key>ThrottleInterval</key>
+    <integer>300</integer>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin</string>
+    </dict>
+</dict>
+</plist>
