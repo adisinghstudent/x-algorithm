@@ -341,6 +341,12 @@ The `candidate-pipeline` crate provides a flexible framework for building recomm
 
 ---
 
+## Open-Source vs. Production
+
+For a detailed comparison of this release against the production X For You feed — covering model size, corpus scale, feature availability, performance, and deliberate simplifications — see [OPEN_SOURCE_VS_PRODUCTION.md](OPEN_SOURCE_VS_PRODUCTION.md).
+
+---
+
 ## License
 
 This project is licensed under the Apache License 2.0. See [LICENSE](LICENSE) for details.
