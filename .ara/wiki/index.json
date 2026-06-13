@@ -1,0 +1,381 @@
+{
+  "commit": "0bfc279",
+  "documents": [
+    {
+      "depth": 0,
+      "icon": "book",
+      "id": "repo-note",
+      "isRepoNote": true,
+      "path": "repo-note.md",
+      "sources": [
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "README.md"
+        }
+      ],
+      "title": "Repo Note",
+      "body": "# X For You Feed Algorithm\n\nThis repository contains the core recommendation system powering the \"For You\" feed on X. It combines in-network content (from accounts you follow) with out-of-network content (discovered through ML-based retrieval) and ranks everything using a Grok-based transformer model.\n\n> **Note:** The transformer implementation is ported from the [Grok-1 open source release](https://github.com/xai-org/grok-1) by xAI, adapted for recommendation system use cases.\n\n## Table of Contents\n\n- [Updates — May 15th, 2026](#updates--may-15th-2026)\n- [Overview](#overview)\n- [System Architecture](#system-architecture)\n- [Components](#components)\n  - [Home Mixer](#home-mixer)\n  - [Thunder](#thunder)\n  - [Phoenix](#phoenix)\n  - [Candidate Pipeline](#candidate-pipeline)\n- [How It Works](#how-it-works)\n  - [Pipeline Stages](#pipeline-stages)\n  - [Scoring and Ranking](#scoring-and-ranking)\n  - [Filtering](#filtering)\n- [Key Design Decisions](#key-design-decisions)\n- [License](#license)\n\n---\n\n## Updates — May 15th, 2026\n\nThis release updates the For You algorithm code, including a runnable end-to-end inference pipeline alongside new components for content understanding, ads, and candidate sourcing.\n\n1. **End-to-end inference pipeline:** A new [`phoenix/run_pipeline.py`](phoenix/run_pipeline.py) replaces the separate `run_ranker.py` and `run_retrieval.py` scripts with a single entry point that runs **retrieval → ranking** from exported checkpoints, mirroring how the two stages are composed in production.\n\n2. **Pre-trained model artifacts:** A pre-trained mini Phoenix model (256-dim embeddings, 4 attention heads, 2 transformer layers) is now packaged as a ~3 GB archive distributed via Git LFS, enabling out-of-the-box inference without training your own model first.\n\n3. **Grox content-understanding pipeline:** A new [`grox/`](grox/) service is included, providing classifiers, embedders, and a task-execution engine for content understanding workloads such as spam detection, post-category classification, and PTOS policy enforcement.\n\n4. **Ads blending system:** Includes a new [`home-mixer/ads/`](home-mixer/ads/) module that handles ad injection and positioning within the feed, including brand-safety tracking that respects sensitive content boundaries.\n\n5. **Query hydrators:** Home mixer now hydrates user context including followed topics, starter packs, impression bloom filters, IP, mutual follow graphs, and served history.\n\n6. **Candidate hydrators:** Additional hydrators for engagement counts, brand safety signals, language codes, media detection, quote post expansion, mutual follow scores, and more.\n\n7. **Candidate sources:** Adds sources for ads, who to follow, Phoenix MoE, Phoenix topics, prompts, and updates Thunder/Phoenix ones.\n\n---\n\n## Overview\n\nThe For You feed algorithm retrieves, ranks, and filters posts from two sources:\n\n1. **In-Network (Thunder)**: Posts from accounts you follow\n2. **Out-of-Network (Phoenix Retrieval)**: Posts discovered from a global corpus\n\nBoth sources are combined and ranked together using **Phoenix**, a Grok-based transformer model that predicts engagement probabilities for each post. The final score is a weighted combination of these predicted engagements.\n\nWe have eliminated every single hand-engineered feature and most heuristics from the system. The Grok-based transformer does all the heavy lifting by understanding your engagement history (what you liked, replied to, shared, etc.) and using that to determine what content is relevant to you.\n\n---\n\n## System Architecture\n\n```\n┌─────────────────────────────────────────────────────────────────────────────────────────────┐\n│                                    FOR YOU FEED REQUEST                                     │\n└─────────────────────────────────────────────────────────────────────────────────────────────┘\n                                               │\n                                               ▼\n┌─────────────────────────────────────────────────────────────────────────────────────────────┐\n│                                         HOME MIXER                                          │\n│                                    (Orchestration Layer)                                    │\n├─────────────────────────────────────────────────────────────────────────────────────────────┤\n│                                                                                             │\n│   ┌─────────────────────────────────────────────────────────────────────────────────────┐   │\n│   │                                   QUERY HYDRATION                                   │   │\n│   │  ┌──────────────────────────┐    ┌──────────────────────────────────────────────┐   │   │\n│   │  │ User Action Sequence     │    │ User Features                                │   │   │\n│   │  │ (engagement history)     │    │ (following list, preferences, etc.)          │   │   │\n│   │  └──────────────────────────┘    └──────────────────────────────────────────────┘   │   │\n│   └─────────────────────────────────────────────────────────────────────────────────────┘   │\n│                                              │                                              │\n│                                              ▼                                              │\n│   ┌─────────────────────────────────────────────────────────────────────────────────────┐   │\n│   │                                  CANDIDATE SOURCES                                  │   │\n│   │         ┌─────────────────────────────┐    ┌────────────────────────────────┐       │   │\n│   │         │        THUNDER              │    │     PHOENIX RETRIEVAL          │       │   │\n│   │         │    (In-Network Posts)       │    │   (Out-of-Network Posts)       │       │   │\n│   │         │                             │    │                                │       │   │\n│   │         │  Posts from accounts        │    │  ML-based similarity search    │       │   │\n│   │         │  you follow                 │    │  across global corpus          │       │   │\n│   │         └─────────────────────────────┘    └────────────────────────────────┘       │   │\n│   └─────────────────────────────────────────────────────────────────────────────────────┘   │\n│                                              │                                              │\n│                                              ▼                                              │\n│   ┌─────────────────────────────────────────────────────────────────────────────────────┐   │\n│   │                                      HYDRATION                                      │   │\n│   │  Fetch additional data: core post metadata, author info, media entities, etc.       │   │\n│   └─────────────────────────────────────────────────────────────────────────────────────┘   │\n│                                              │                                              │\n│                                              ▼                                              │\n│   ┌─────────────────────────────────────────────────────────────────────────────────────┐   │\n│   │                                      FILTERING                                      │   │\n│   │  Remove: duplicates, old posts, self-posts, blocked authors, muted keywords, etc.   │   │\n│   └─────────────────────────────────────────────────────────────────────────────────────┘   │\n│                                              │                                              │\n│                                              ▼                                              │\n│   ┌─────────────────────────────────────────────────────────────────────────────────────┐   │\n│   │                                       SCORING                                       │   │\n│   │  ┌──────────────────────────┐                                                       │   │\n│   │  │  Phoenix Scorer          │    Grok-based Transformer predicts:                   │   │\n│   │  │  (ML Predictions)        │    P(like), P(reply), P(repost), P(click)...          │   │\n│   │  └──────────────────────────┘                                                       │   │\n│   │               │                                                                     │   │\n│   │               ▼                                                                     │   │\n│   │  ┌──────────────────────────┐                                                       │   │\n│   │  │  Weighted Scorer         │    Weighted Score = Σ (weight × P(action))            │   │\n│   │  │  (Combine predictions)   │                                                       │   │\n│   │  └──────────────────────────┘                                                       │   │\n│   │               │                                                                     │   │\n│   │               ▼                                                                     │   │\n│   │  ┌──────────────────────────┐                                                       │   │\n│   │  │  Author Diversity        │    Attenuate repeated author scores                   │   │\n│   │  │  Scorer                  │    to ensure feed diversity                           │   │\n│   │  └──────────────────────────┘                                                       │   │\n│   └─────────────────────────────────────────────────────────────────────────────────────┘   │\n│                                              │                                              │\n│                                              ▼                                              │\n│   ┌─────────────────────────────────────────────────────────────────────────────────────┐   │\n│   │                                      SELECTION                                      │   │\n│   │                    Sort by final score, select top K candidates                     │   │\n│   └─────────────────────────────────────────────────────────────────────────────────────┘   │\n│                                              │                                              │\n│                                              ▼                                              │\n│   ┌─────────────────────────────────────────────────────────────────────────────────────┐   │\n│   │                              FILTERING (Post-Selection)                             │   │\n│   │                 Visibility filtering (deleted/spam/violence/gore etc)               │   │\n│   └─────────────────────────────────────────────────────────────────────────────────────┘   │\n│                                                                                             │\n└─────────────────────────────────────────────────────────────────────────────────────────────┘\n                                               │\n                                               ▼\n┌─────────────────────────────────────────────────────────────────────────────────────────────┐\n│                                     RANKED FEED RESPONSE                                    │\n└─────────────────────────────────────────────────────────────────────────────────────────────┘\n```\n\n---\n\n## Components\n\n### Home Mixer\n\n**Location:** [`home-mixer/`](home-mixer/)\n\nThe orchestration layer that assembles the For You feed. It leverages the `CandidatePipeline` framework with the following stages:\n\n| Stage | Description |\n|-------|-------------|\n| Query Hydrators | Fetch user context (engagement history, following list) |\n| Sources | Retrieve candidates from Thunder and Phoenix |\n| Hydrators | Enrich candidates with additional data |\n| Filters | Remove ineligible candidates |\n| Scorers | Predict engagement and compute final scores |\n| Selector | Sort by score and select top K |\n| Post-Selection Filters | Final visibility and dedup checks |\n| Side Effects | Cache request info for future use |\n\nThe server exposes a gRPC endpoint (`ScoredPostsService`) that returns ranked posts for a given user.\n\n---\n\n### Thunder\n\n**Location:** [`thunder/`](thunder/)\n\nAn in-memory post store and realtime ingestion pipeline that tracks recent posts from all users. It:\n\n- Consumes post create/delete events from Kafka\n- Maintains per-user stores for original posts, replies/reposts, and video posts\n- Serves \"in-network\" post candidates from accounts the requesting user follows\n- Automatically trims posts older than the retention period\n\nThunder enables sub-millisecond lookups for in-network content without hitting an external database.\n\n---\n\n### Phoenix\n\n**Location:** [`phoenix/`](phoenix/)\n\nThe ML component with two main functions:\n\n#### 1. Retrieval (Two-Tower Model)\nFinds relevant out-of-network posts:\n- **User Tower**: Encodes user features and engagement history into an embedding\n- **Candidate Tower**: Encodes all posts into embeddings\n- **Similarity Search**: Retrieves top-K posts via dot product similarity\n\n#### 2. Ranking (Transformer with Candidate Isolation)\nPredicts engagement probabilities for each candidate:\n- Takes user context (engagement history) and candidate posts as input\n- Uses special attention masking so candidates cannot attend to each other\n- Outputs probabilities for each action type (like, reply, repost, click, etc.)\n\nSee [`phoenix/README.md`](phoenix/README.md) for detailed architecture documentation.\n\n---\n\n### Candidate Pipeline\n\n**Location:** [`candidate-pipeline/`](candidate-pipeline/)\n\nA reusable framework for building recommendation pipelines. Defines traits for:\n\n| Trait | Purpose |\n|-------|---------|\n| `Source` | Fetch candidates from a data source |\n| `Hydrator` | Enrich candidates with additional features |\n| `Filter` | Remove candidates that shouldn't be shown |\n| `Scorer` | Compute scores for ranking |\n| `Selector` | Sort and select top candidates |\n| `SideEffect` | Run async side effects (caching, logging) |\n\nThe framework runs sources and hydrators in parallel where possible, with configurable error handling and logging.\n\n---\n\n## How It Works\n\n### Pipeline Stages\n\n1. **Query Hydration**: Fetch the user's recent engagements history and metadata (eg. following list)\n\n2. **Candidate Sourcing**: Retrieve candidates from:\n   - **Thunder**: Recent posts from followed accounts (in-network)\n   - **Phoenix Retrieval**: ML-discovered posts from the global corpus (out-of-network)\n\n3. **Candidate Hydration**: Enrich candidates with:\n   - Core post data (text, media, etc.)\n   - Author information (username, verification status)\n   - Video duration (for video posts)\n   - Subscription status\n\n4. **Pre-Scoring Filters**: Remove posts that are:\n   - Duplicates\n   - Too old\n   - From the viewer themselves\n   - From blocked/muted accounts\n   - Containing muted keywords\n   - Previously seen or recently served\n   - Ineligible subscription content\n\n5. **Scoring**: Apply multiple scorers sequentially:\n   - **Phoenix Scorer**: Get ML predictions from the Phoenix transformer model\n   - **Weighted Scorer**: Combine predictions into a final relevance score\n   - **Author Diversity Scorer**: Attenuate repeated author scores for diversity\n   - **OON Scorer**: Adjust scores for out-of-network content\n\n6. **Selection**: Sort by score and select the top K candidates\n\n7. **Post-Selection Processing**: Final validation of post candidates to be served\n\n---\n\n### Scoring and Ranking\n\nThe Phoenix Grok-based transformer model predicts probabilities for multiple engagement types:\n\n```\nPredictions:\n├── P(favorite)\n├── P(reply)\n├── P(repost)\n├── P(quote)\n├── P(click)\n├── P(profile_click)\n├── P(video_view)\n├── P(photo_expand)\n├── P(share)\n├── P(dwell)\n├── P(follow_author)\n├── P(not_interested)\n├── P(block_author)\n├── P(mute_author)\n└── P(report)\n```\n\nThe **Weighted Scorer** combines these into a final score:\n\n```\nFinal Score = Σ (weight_i × P(action_i))\n```\n\nPositive actions (like, repost, share) have positive weights. Negative actions (block, mute, report) have negative weights, pushing down content the user would likely dislike.\n\n---\n\n### Filtering\n\nFilters run at two stages:\n\n**Pre-Scoring Filters:**\n| Filter | Purpose |\n|--------|---------|\n| `DropDuplicatesFilter` | Remove duplicate post IDs |\n| `CoreDataHydrationFilter` | Remove posts that failed to hydrate core metadata |\n| `AgeFilter` | Remove posts older than threshold |\n| `SelfpostFilter` | Remove user's own posts |\n| `RepostDeduplicationFilter` | Dedupe reposts of same content |\n| `IneligibleSubscriptionFilter` | Remove paywalled content user can't access |\n| `PreviouslySeenPostsFilter` | Remove posts user has already seen |\n| `PreviouslyServedPostsFilter` | Remove posts already served in session |\n| `MutedKeywordFilter` | Remove posts with user's muted keywords |\n| `AuthorSocialgraphFilter` | Remove posts from blocked/muted authors |\n\n**Post-Selection Filters:**\n| Filter | Purpose |\n|--------|---------|\n| `VFFilter` | Remove posts that are deleted/spam/violence/gore etc. |\n| `DedupConversationFilter` | Deduplicate multiple branches of the same conversation thread |\n\n---\n\n## Key Design Decisions\n\n### 1. No Hand-Engineered Features\nThe system relies entirely on the Grok-based transformer to learn relevance from user engagement sequences. No manual feature engineering for content relevance. This significantly reduces the complexity in our data pipelines and serving infrastructure.\n\n### 2. Candidate Isolation in Ranking\nDuring transformer inference, candidates cannot attend to each other—only to the user context. This ensures the score for a post doesn't depend on which other posts are in the batch, making scores consistent and cacheable.\n\n### 3. Hash-Based Embeddings\nBoth retrieval and ranking use multiple hash functions for embedding lookup\n\n### 4. Multi-Action Prediction\nRather than predicting a single \"relevance\" score, the model predicts probabilities for many actions.\n\n### 5. Composable Pipeline Architecture\nThe `candidate-pipeline` crate provides a flexible framework for building recommendation pipelines with:\n- Separation of pipeline execution and monitoring from business logic\n- Parallel execution of independent stages and graceful error handling\n- Easy addition of new sources, hydrations, filters, and scorers\n\n---\n\n## License\n\nThis project is licensed under the Apache License 2.0. See [LICENSE](LICENSE) for details."
+    },
+    {
+      "depth": 0,
+      "id": "overview",
+      "isRepoNote": false,
+      "path": "overview.md",
+      "sources": [
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "README.md"
+        }
+      ],
+      "title": "x-algorithm: Project Overview",
+      "body": "        # x-algorithm: Project Overview\n\n        ## Purpose\n\n        `x-algorithm` is documented from the top-level project sources below. The wiki keeps those sources attached so follow-up questions stay grounded in current files.\n\n        ## Top-Level Structure\n\n        Directories:\n        - `candidate-pipeline/`\n- `grox/`\n- `home-mixer/`\n- `phoenix/`\n- `thunder/`\n\n        Top-level files:\n        - `CODE_OF_CONDUCT.md`\n- `LICENSE`\n- `README.md`\n\n        ## Generated Wiki Shape\n\n        The wiki is organized as a repo note, a project overview, repository layout, and one page per major folder. Each page keeps a source list so the UI can show relevant source files before the markdown body.\n\n        Last regenerated from commit `0bfc279`.\n\n        ## Sources\n\n        - `README.md#1-180`\n"
+    },
+    {
+      "depth": 1,
+      "id": "repository-layout",
+      "isRepoNote": false,
+      "path": "repository-layout.md",
+      "sources": [
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "README.md"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "candidate-pipeline/lib.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "candidate-pipeline/candidate_pipeline.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "candidate-pipeline/filter.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "grox/__init__.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "grox/dispatcher.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "grox/engine.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "home-mixer/lib.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "home-mixer/for_you_server.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "home-mixer/main.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/README.md"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/grok.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/recsys_model.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "thunder/lib.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "thunder/deserializer.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "thunder/kafka_utils.rs"
+        }
+      ],
+      "title": "Repository Layout and Subprojects",
+      "body": "        # Repository Layout and Subprojects\n\n        This repo contains 5 major subsystems that together implement the x-algorithm system.\n\n        ### `candidate-pipeline/`\nStack: Rust\n  - `candidate-pipeline/lib.rs`\n  - `candidate-pipeline/candidate_pipeline.rs`\n  - `candidate-pipeline/filter.rs`\n  - `candidate-pipeline/hydrator.rs`\n  - `candidate-pipeline/query_hydrator.rs`\n\n### `grox/`\nStack: Python\n  - `grox/__init__.py`\n  - `grox/dispatcher.py`\n  - `grox/engine.py`\n  - `grox/main.py`\n  - `grox/data_loaders/asr_processor.py`\n\n### `home-mixer/`\nStack: Rust\n  - `home-mixer/lib.rs`\n  - `home-mixer/for_you_server.rs`\n  - `home-mixer/main.rs`\n  - `home-mixer/scored_posts_server.rs`\n  - `home-mixer/server.rs`\n\n### `phoenix/`\nStack: Python\n  - `phoenix/README.md`\n  - `phoenix/grok.py`\n  - `phoenix/recsys_model.py`\n  - `phoenix/recsys_retrieval_model.py`\n  - `phoenix/run_pipeline.py`\n\n### `thunder/`\nStack: Rust\n  - `thunder/lib.rs`\n  - `thunder/deserializer.rs`\n  - `thunder/kafka_utils.rs`\n  - `thunder/main.rs`\n  - `thunder/thunder_service.rs`\n\n        Wiki regenerated from commit `0bfc279`.\n"
+    },
+    {
+      "depth": 1,
+      "id": "candidate-pipeline",
+      "isRepoNote": false,
+      "path": "folders/candidate-pipeline.md",
+      "sources": [
+        {
+          "lineEnd": 9,
+          "lineStart": 1,
+          "path": "candidate-pipeline/lib.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "candidate-pipeline/candidate_pipeline.rs"
+        },
+        {
+          "lineEnd": 70,
+          "lineStart": 1,
+          "path": "candidate-pipeline/filter.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "candidate-pipeline/hydrator.rs"
+        },
+        {
+          "lineEnd": 41,
+          "lineStart": 1,
+          "path": "candidate-pipeline/query_hydrator.rs"
+        },
+        {
+          "lineEnd": 65,
+          "lineStart": 1,
+          "path": "candidate-pipeline/scorer.rs"
+        },
+        {
+          "lineEnd": 85,
+          "lineStart": 1,
+          "path": "candidate-pipeline/selector.rs"
+        },
+        {
+          "lineEnd": 37,
+          "lineStart": 1,
+          "path": "candidate-pipeline/side_effect.rs"
+        }
+      ],
+      "title": "candidate-pipeline: Folder Guide",
+      "body": "        # candidate-pipeline: Folder Guide\n\n        ## Role\n\n        Project folder using Rust.\n\n        ## Detected Stack\n\n        Rust\n\n        ## Key Definitions\n\n**`candidate-pipeline/candidate_pipeline.rs`**: pub enum PipelineStage; pub struct PipelineComponents; pub struct PipelineResult<Q, C>\n\n**`candidate-pipeline/filter.rs`**: pub struct FilterResult<C>\n\n## Important Files\n\n        - `candidate-pipeline/lib.rs#1-180`\n- `candidate-pipeline/candidate_pipeline.rs#1-180`\n- `candidate-pipeline/filter.rs#1-180`\n- `candidate-pipeline/hydrator.rs#1-180`\n- `candidate-pipeline/query_hydrator.rs#1-180`\n- `candidate-pipeline/scorer.rs#1-180`\n- `candidate-pipeline/selector.rs#1-180`\n- `candidate-pipeline/side_effect.rs#1-180`\n\n        ## What To Read First\n\n        1. `candidate-pipeline/lib.rs#1-180`\n2. `candidate-pipeline/candidate_pipeline.rs#1-180`\n3. `candidate-pipeline/filter.rs#1-180`\n4. `candidate-pipeline/hydrator.rs#1-180`\n5. `candidate-pipeline/query_hydrator.rs#1-180`\n6. `candidate-pipeline/scorer.rs#1-180`\n7. `candidate-pipeline/selector.rs#1-180`\n8. `candidate-pipeline/side_effect.rs#1-180`\n\n        ## Sources\n\n        - `candidate-pipeline/lib.rs#1-180`\n- `candidate-pipeline/candidate_pipeline.rs#1-180`\n- `candidate-pipeline/filter.rs#1-180`\n- `candidate-pipeline/hydrator.rs#1-180`\n- `candidate-pipeline/query_hydrator.rs#1-180`\n- `candidate-pipeline/scorer.rs#1-180`\n- `candidate-pipeline/selector.rs#1-180`\n- `candidate-pipeline/side_effect.rs#1-180`\n"
+    },
+    {
+      "depth": 1,
+      "id": "grox",
+      "isRepoNote": false,
+      "path": "folders/grox.md",
+      "sources": [
+        {
+          "lineEnd": 0,
+          "lineStart": 1,
+          "path": "grox/__init__.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "grox/dispatcher.py"
+        },
+        {
+          "lineEnd": 137,
+          "lineStart": 1,
+          "path": "grox/engine.py"
+        },
+        {
+          "lineEnd": 54,
+          "lineStart": 1,
+          "path": "grox/main.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "grox/data_loaders/asr_processor.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "grox/data_loaders/kafka_loader.py"
+        },
+        {
+          "lineEnd": 39,
+          "lineStart": 1,
+          "path": "grox/data_loaders/message_queue_loader.py"
+        },
+        {
+          "lineEnd": 154,
+          "lineStart": 1,
+          "path": "grox/data_loaders/strato_loader.py"
+        }
+      ],
+      "title": "grox: Folder Guide",
+      "body": "        # grox: Folder Guide\n\n        ## Role\n\n        Project folder using Python.\n\n        ## Detected Stack\n\n        Python\n\n        ## Key Definitions\n\n**`grox/dispatcher.py`**: class Dispatcher; def __init__(self, context: ScheduleContext); def _is_shutdown(self) -> bool\n\n**`grox/engine.py`**: class Engine; def __init__(self, context: ScheduleContext); def _is_shutdown(self) -> bool\n\n**`grox/main.py`**: async def serve()\n\n## Important Files\n\n        - `grox/__init__.py#1-180`\n- `grox/dispatcher.py#1-180`\n- `grox/engine.py#1-180`\n- `grox/main.py#1-180`\n- `grox/data_loaders/asr_processor.py#1-180`\n- `grox/data_loaders/kafka_loader.py#1-180`\n- `grox/data_loaders/message_queue_loader.py#1-180`\n- `grox/data_loaders/strato_loader.py#1-180`\n\n        ## What To Read First\n\n        1. `grox/__init__.py#1-180`\n2. `grox/dispatcher.py#1-180`\n3. `grox/engine.py#1-180`\n4. `grox/main.py#1-180`\n5. `grox/data_loaders/asr_processor.py#1-180`\n6. `grox/data_loaders/kafka_loader.py#1-180`\n7. `grox/data_loaders/message_queue_loader.py#1-180`\n8. `grox/data_loaders/strato_loader.py#1-180`\n\n        ## Sources\n\n        - `grox/__init__.py#1-180`\n- `grox/dispatcher.py#1-180`\n- `grox/engine.py#1-180`\n- `grox/main.py#1-180`\n- `grox/data_loaders/asr_processor.py#1-180`\n- `grox/data_loaders/kafka_loader.py#1-180`\n- `grox/data_loaders/message_queue_loader.py#1-180`\n- `grox/data_loaders/strato_loader.py#1-180`\n"
+    },
+    {
+      "depth": 1,
+      "id": "home-mixer",
+      "isRepoNote": false,
+      "path": "folders/home-mixer.md",
+      "sources": [
+        {
+          "lineEnd": 17,
+          "lineStart": 1,
+          "path": "home-mixer/lib.rs"
+        },
+        {
+          "lineEnd": 87,
+          "lineStart": 1,
+          "path": "home-mixer/for_you_server.rs"
+        },
+        {
+          "lineEnd": 63,
+          "lineStart": 1,
+          "path": "home-mixer/main.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "home-mixer/scored_posts_server.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "home-mixer/server.rs"
+        },
+        {
+          "lineEnd": 20,
+          "lineStart": 1,
+          "path": "home-mixer/ads/mod.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "home-mixer/ads/partition_organic_blender.rs"
+        },
+        {
+          "lineEnd": 95,
+          "lineStart": 1,
+          "path": "home-mixer/ads/safe_gap_blender.rs"
+        }
+      ],
+      "title": "home-mixer: Folder Guide",
+      "body": "        # home-mixer: Folder Guide\n\n        ## Role\n\n        Project folder using Rust.\n\n        ## Detected Stack\n\n        Rust\n\n        ## Key Definitions\n\n**`home-mixer/for_you_server.rs`**: pub struct ForYouFeedServer; impl ForYouFeedServer; pub fn new(query_builder: QueryBuilder, pipeline: ForYouCandidatePipeline) -> Self\n\n**`home-mixer/scored_posts_server.rs`**: pub struct ScoredPostsServer; impl ScoredPostsServer; pub fn new(\n\n## Important Files\n\n        - `home-mixer/lib.rs#1-180`\n- `home-mixer/for_you_server.rs#1-180`\n- `home-mixer/main.rs#1-180`\n- `home-mixer/scored_posts_server.rs#1-180`\n- `home-mixer/server.rs#1-180`\n- `home-mixer/ads/mod.rs#1-180`\n- `home-mixer/ads/partition_organic_blender.rs#1-180`\n- `home-mixer/ads/safe_gap_blender.rs#1-180`\n\n        ## What To Read First\n\n        1. `home-mixer/lib.rs#1-180`\n2. `home-mixer/for_you_server.rs#1-180`\n3. `home-mixer/main.rs#1-180`\n4. `home-mixer/scored_posts_server.rs#1-180`\n5. `home-mixer/server.rs#1-180`\n6. `home-mixer/ads/mod.rs#1-180`\n7. `home-mixer/ads/partition_organic_blender.rs#1-180`\n8. `home-mixer/ads/safe_gap_blender.rs#1-180`\n\n        ## Sources\n\n        - `home-mixer/lib.rs#1-180`\n- `home-mixer/for_you_server.rs#1-180`\n- `home-mixer/main.rs#1-180`\n- `home-mixer/scored_posts_server.rs#1-180`\n- `home-mixer/server.rs#1-180`\n- `home-mixer/ads/mod.rs#1-180`\n- `home-mixer/ads/partition_organic_blender.rs#1-180`\n- `home-mixer/ads/safe_gap_blender.rs#1-180`\n"
+    },
+    {
+      "depth": 1,
+      "id": "phoenix",
+      "isRepoNote": false,
+      "path": "folders/phoenix.md",
+      "sources": [
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/README.md"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/grok.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/recsys_model.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/recsys_retrieval_model.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/run_pipeline.py"
+        },
+        {
+          "lineEnd": 121,
+          "lineStart": 1,
+          "path": "phoenix/run_ranker.py"
+        },
+        {
+          "lineEnd": 149,
+          "lineStart": 1,
+          "path": "phoenix/run_retrieval.py"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "phoenix/runners.py"
+        }
+      ],
+      "title": "phoenix: Folder Guide",
+      "body": "        # phoenix: Folder Guide\n\n        ## Role\n\n        Project folder using Python.\n\n        ## Detected Stack\n\n        Python\n\n        ## Key Definitions\n\n**`phoenix/grok.py`**: class TrainingState(NamedTuple); def ffn_size(emb_size, widening_factor); def make_recsys_attn_mask(\n\n**`phoenix/recsys_model.py`**: def compute_post_age_bucket(; class NormConfig; class ContinuousActionConfig\n\n**`phoenix/recsys_retrieval_model.py`**: class RetrievalOutput(NamedTuple); class CandidateTower(hk.Module); def __call__(self, post_author_embedding: jax.Array) -> jax.Array\n\n## Important Files\n\n        - `phoenix/README.md#1-180`\n- `phoenix/grok.py#1-180`\n- `phoenix/recsys_model.py#1-180`\n- `phoenix/recsys_retrieval_model.py#1-180`\n- `phoenix/run_pipeline.py#1-180`\n- `phoenix/run_ranker.py#1-180`\n- `phoenix/run_retrieval.py#1-180`\n- `phoenix/runners.py#1-180`\n\n        ## What To Read First\n\n        1. `phoenix/README.md#1-180`\n2. `phoenix/grok.py#1-180`\n3. `phoenix/recsys_model.py#1-180`\n4. `phoenix/recsys_retrieval_model.py#1-180`\n5. `phoenix/run_pipeline.py#1-180`\n6. `phoenix/run_ranker.py#1-180`\n7. `phoenix/run_retrieval.py#1-180`\n8. `phoenix/runners.py#1-180`\n\n        ## Sources\n\n        - `phoenix/README.md#1-180`\n- `phoenix/grok.py#1-180`\n- `phoenix/recsys_model.py#1-180`\n- `phoenix/recsys_retrieval_model.py#1-180`\n- `phoenix/run_pipeline.py#1-180`\n- `phoenix/run_ranker.py#1-180`\n- `phoenix/run_retrieval.py#1-180`\n- `phoenix/runners.py#1-180`\n"
+    },
+    {
+      "depth": 1,
+      "id": "thunder",
+      "isRepoNote": false,
+      "path": "folders/thunder.md",
+      "sources": [
+        {
+          "lineEnd": 11,
+          "lineStart": 1,
+          "path": "thunder/lib.rs"
+        },
+        {
+          "lineEnd": 26,
+          "lineStart": 1,
+          "path": "thunder/deserializer.rs"
+        },
+        {
+          "lineEnd": 115,
+          "lineStart": 1,
+          "path": "thunder/kafka_utils.rs"
+        },
+        {
+          "lineEnd": 100,
+          "lineStart": 1,
+          "path": "thunder/main.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "thunder/thunder_service.rs"
+        },
+        {
+          "lineEnd": 3,
+          "lineStart": 1,
+          "path": "thunder/kafka/mod.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "thunder/kafka/tweet_events_listener.rs"
+        },
+        {
+          "lineEnd": 180,
+          "lineStart": 1,
+          "path": "thunder/kafka/tweet_events_listener_v2.rs"
+        }
+      ],
+      "title": "thunder: Folder Guide",
+      "body": "        # thunder: Folder Guide\n\n        ## Role\n\n        Project folder using Rust.\n\n        ## Detected Stack\n\n        Rust\n\n        ## Key Definitions\n\n**`thunder/deserializer.rs`**: pub fn deserialize_tweet_event(payload: &[u8]) -> Result<TweetEvent>; pub fn deserialize_event(payload: &[u8]) -> Result<Event>; pub fn deserialize_tweet_event_v2(payload: &[u8]) -> Result<InNetworkEvent>\n\n## Important Files\n\n        - `thunder/lib.rs#1-180`\n- `thunder/deserializer.rs#1-180`\n- `thunder/kafka_utils.rs#1-180`\n- `thunder/main.rs#1-180`\n- `thunder/thunder_service.rs#1-180`\n- `thunder/kafka/mod.rs#1-180`\n- `thunder/kafka/tweet_events_listener.rs#1-180`\n- `thunder/kafka/tweet_events_listener_v2.rs#1-180`\n\n        ## What To Read First\n\n        1. `thunder/lib.rs#1-180`\n2. `thunder/deserializer.rs#1-180`\n3. `thunder/kafka_utils.rs#1-180`\n4. `thunder/main.rs#1-180`\n5. `thunder/thunder_service.rs#1-180`\n6. `thunder/kafka/mod.rs#1-180`\n7. `thunder/kafka/tweet_events_listener.rs#1-180`\n8. `thunder/kafka/tweet_events_listener_v2.rs#1-180`\n\n        ## Sources\n\n        - `thunder/lib.rs#1-180`\n- `thunder/deserializer.rs#1-180`\n- `thunder/kafka_utils.rs#1-180`\n- `thunder/main.rs#1-180`\n- `thunder/thunder_service.rs#1-180`\n- `thunder/kafka/mod.rs#1-180`\n- `thunder/kafka/tweet_events_listener.rs#1-180`\n- `thunder/kafka/tweet_events_listener_v2.rs#1-180`\n"
+    }
+  ],
+  "generatedAt": "2026-06-13T08:39:39Z",
+  "model": "sync-wiki-script",
+  "projectId": "FF2E3C0D-0071-40D9-865A-70EEC95A809B",
+  "projectName": "x-algorithm",
+  "version": 1
+}

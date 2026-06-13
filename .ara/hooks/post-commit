@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# .ara/hooks/post-commit
+#
+# Git post-commit hook that keeps the wiki in sync.
+# Installed by .ara/scripts/install-hooks.sh — do not edit the installed
+# copy at .git/hooks/post-commit directly; edit this source file instead
+# and re-run install-hooks.sh.
+#
+# Behaviour:
+#   1. Regenerates .ara/wiki/ from the new HEAD.
+#   2. If anything changed, amends the commit silently so the wiki update
+#      is bundled with the code commit (no separate wiki commit flooding
+#      the log).
+#   3. Skips the amendment if the commit message already starts with
+#      "docs(wiki):" to avoid infinite recursion.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+WIKI_SYNC="$REPO_ROOT/.ara/scripts/wiki-sync.sh"
+
+# Skip hook during rebase / merge to avoid conflicts
+if [[ -f "$REPO_ROOT/.git/MERGE_HEAD" ]] || [[ -d "$REPO_ROOT/.git/rebase-merge" ]]; then
+    exit 0
+fi
+
+# Skip if this commit is itself a wiki-only commit (prevents recursion)
+LAST_MSG="$(git -C "$REPO_ROOT" log -1 --format=%s)"
+if [[ "$LAST_MSG" == docs\(wiki\):* ]]; then
+    exit 0
+fi
+
+# Run the sync (no --commit flag; we will amend instead)
+if ! bash "$WIKI_SYNC" 2>/dev/null; then
+    # Non-fatal: wiki sync failure should not block the commit
+    echo "Warning: wiki sync failed; wiki may be stale." >&2
+    exit 0
+fi
+
+# Stage wiki changes and amend if anything changed
+git -C "$REPO_ROOT" add .ara/wiki/ 2>/dev/null || true
+if ! git -C "$REPO_ROOT" diff --cached --quiet; then
+    # GIT_EDITOR=true suppresses the editor; --no-edit keeps the message
+    GIT_COMMITTER_DATE="$(git -C "$REPO_ROOT" log -1 --format=%cD)" \
+        git -C "$REPO_ROOT" commit --amend --no-edit --quiet
+fi
