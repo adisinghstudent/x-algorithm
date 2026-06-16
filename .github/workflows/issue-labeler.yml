@@ -1,0 +1,115 @@
+name: Auto-label issues by component
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  issues: write
+
+jobs:
+  label-and-comment:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Label and comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const yaml = require('js-yaml');
+            const path = require('path');
+
+            // ── Read keyword config ───────────────────────────────────────────
+            const configPath = path.join(
+              process.env.GITHUB_WORKSPACE,
+              '.github', 'labeler', 'issue-keywords.yml'
+            );
+            const config = yaml.load(fs.readFileSync(configPath, 'utf8'));
+
+            const issue = context.payload.issue;
+            const text  = `${issue.title} ${issue.body || ''}`.toLowerCase();
+
+            // ── Determine matching components ─────────────────────────────────
+            const matched = [];
+            for (const [component, data] of Object.entries(config)) {
+              const hit = data.keywords.some(kw => text.includes(kw.toLowerCase()));
+              if (hit) matched.push(component);
+            }
+
+            if (matched.length === 0) {
+              core.info('No component keywords found — skipping.');
+              return;
+            }
+
+            // ── Ensure each label exists (create if missing) ──────────────────
+            const componentColors = {
+              'phoenix':            'f97316',   // orange
+              'home-mixer':         '6366f1',   // indigo
+              'grox':               '10b981',   // emerald
+              'candidate-pipeline': 'ef4444',   // red
+              'thunder':            '3b82f6',   // blue
+            };
+
+            const existingLabels = await github.rest.issues.listLabelsForRepo({
+              owner: context.repo.owner,
+              repo:  context.repo.repo,
+              per_page: 100,
+            });
+            const existingNames = new Set(existingLabels.data.map(l => l.name));
+
+            for (const component of matched) {
+              if (!existingNames.has(component)) {
+                try {
+                  await github.rest.issues.createLabel({
+                    owner: context.repo.owner,
+                    repo:  context.repo.repo,
+                    name:  component,
+                    color: componentColors[component] || 'cccccc',
+                    description: `Issues related to the ${component} component`,
+                  });
+                  core.info(`Created label: ${component}`);
+                } catch (err) {
+                  core.warning(`Could not create label ${component}: ${err.message}`);
+                }
+              }
+            }
+
+            // ── Apply labels ──────────────────────────────────────────────────
+            await github.rest.issues.addLabels({
+              owner:        context.repo.owner,
+              repo:         context.repo.repo,
+              issue_number: issue.number,
+              labels:       matched,
+            });
+            core.info(`Applied labels: ${matched.join(', ')}`);
+
+            // ── Build component-specific guidance comment ─────────────────────
+            const guidanceBlocks = matched.map(component => {
+              return config[component].guidance.trim();
+            });
+
+            const commentBody = [
+              '👋 Thanks for opening this issue!',
+              '',
+              'It has been automatically tagged with the following component(s): ' +
+                matched.map(c => `\`${c}\``).join(', ') + '.',
+              '',
+              '---',
+              '',
+              ...guidanceBlocks,
+              '',
+              '---',
+              '',
+              'If this label is incorrect, feel free to remove it and re-tag manually.',
+            ].join('\n');
+
+            await github.rest.issues.createComment({
+              owner:        context.repo.owner,
+              repo:         context.repo.repo,
+              issue_number: issue.number,
+              body:         commentBody,
+            });
+            core.info('Posted guidance comment.');

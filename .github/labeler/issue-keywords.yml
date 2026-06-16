@@ -1,0 +1,94 @@
+# Maps component labels to keyword patterns matched against issue title + body.
+# The labeler workflow reads this file to decide which labels to apply.
+
+phoenix:
+  keywords:
+    - phoenix
+    - ranker
+    - ranking
+    - retrieval
+    - embedding
+    - transformer
+    - moe
+    - mixture of experts
+    - run_pipeline
+    - run_ranker
+    - run_retrieval
+    - checkpoint
+    - inference pipeline
+  guidance: |
+    **Phoenix issues** — the two-stage retrieval + ranking model.
+    - Entry point: `phoenix/run_pipeline.py`
+    - See `phoenix/README.md` for environment setup and running inference end-to-end.
+    - Pre-trained checkpoint artifacts are stored via Git LFS; run `git lfs pull` first.
+
+home-mixer:
+  keywords:
+    - home mixer
+    - home-mixer
+    - homemixer
+    - mixer
+    - blending
+    - ads blending
+    - hydrat
+    - feed builder
+    - candidate source
+    - candidate filter
+    - for you feed
+    - timeline
+  guidance: |
+    **Home Mixer issues** — the feed assembly, blending, and hydration layer.
+    - See `home-mixer/README.md` for an overview of the mixer pipeline.
+    - Hydrators live in `home-mixer/src/main/scala/com/twitter/home_mixer/functional_component/`.
+    - Ads blending lives in `home-mixer/ads/`.
+
+grox:
+  keywords:
+    - grox
+    - content understanding
+    - spam detection
+    - ptos
+    - post category
+    - classif
+    - embedder
+    - task engine
+    - task execution
+    - content policy
+  guidance: |
+    **Grox issues** — the content-understanding and classification service.
+    - See `grox/README.md` for an architecture overview.
+    - Tasks live in `grox/tasks/`; plans live in `grox/plans/`.
+    - Run `python grox/run_tasks.py --help` for the CLI reference.
+
+candidate-pipeline:
+  keywords:
+    - candidate pipeline
+    - candidate-pipeline
+    - candidatepipeline
+    - candidate generation
+    - candidate sourcing
+    - earlybird
+    - simcluster
+    - uteg
+    - follow graph
+    - social graph
+    - trust and safety
+    - candidate fetch
+  guidance: |
+    **Candidate Pipeline issues** — ML-based candidate generation and sourcing.
+    - See `candidate-pipeline/README.md` for an architecture overview.
+    - Candidate sources are in `candidate-pipeline/src/`.
+
+thunder:
+  keywords:
+    - thunder
+    - in-network
+    - in network
+    - follow feed
+    - followed accounts
+    - followed users
+    - network scoring
+  guidance: |
+    **Thunder issues** — the in-network (followed-accounts) retrieval stage.
+    - See `thunder/README.md` for an overview.
+    - Thunder feeds directly into the Home Mixer blending stage.
