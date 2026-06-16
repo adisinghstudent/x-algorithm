@@ -20,8 +20,8 @@ import haiku as hk
 import jax
 import jax.numpy as jnp
 
+from grok_transformer import TransformerConfig  # noqa: F401 – re-export via new package
 from grok import (
-    TransformerConfig,
     Transformer,
     layer_norm,
     right_anchored_rope_positions,
