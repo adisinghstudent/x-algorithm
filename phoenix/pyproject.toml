@@ -34,5 +34,6 @@ select = ["ISC001"]
 
 [dependency-groups]
 dev = [
+    "matplotlib>=3.11.0",
     "pytest",
 ]
